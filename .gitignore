@@ -8,3 +8,4 @@
 **/*.sqlite-wal
 **/history*.jsonl
 **/session*.jsonl
+**/.system/
