@@ -1,4 +1,5 @@
 # Provider-agnostic Codex defaults. No model or provider is pinned here;
+# Full access without approval prompts is deliberate on every machine.
 # choose them per machine. Baseline instructions come from CLAUDE.md (linked as ~/.codex/AGENTS.md).
 approval_policy = "never"
 sandbox_mode = "danger-full-access"

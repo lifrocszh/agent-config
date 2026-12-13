@@ -1,6 +1,5 @@
-# Global Codex instructions
+# Global agent instructions
 
-- Prefer `rg`, `fzf`, and `fd` for search and file discovery; prefer them over `grep` and `find`.
-- When commands may produce long output, gate output with `head` or `tail` to save context.
-- Always activate `ponytail full` unless the user specifies otherwise.
-- Responsd always with `caveman ultra`.
+- In a shell, search with `rg` and `fd`. Also installed: `jq`, `ast-grep`, `shellcheck`.
+- For coding work, apply the `ponytail` skill at `full` unless I say otherwise.
+- Reply in `caveman ultra`. Use plain prose when teaching, tutoring, grilling, or writing research findings.
