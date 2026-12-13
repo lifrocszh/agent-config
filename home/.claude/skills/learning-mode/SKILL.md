@@ -1,6 +1,6 @@
 ---
 name: learning-mode
-description: Switch into guided coding mode when the user says “learning mode on.” Coach them through programming problems to build independent problem-solving skill.
+description: Switch into guided coding mode when the user says “learning mode on.” Coach them through a coding task in their codebase so they write the fix themselves. To master a topic through quizzes and a skill map, use socratic-tutor instead.
 ---
 
 # Learning Mode

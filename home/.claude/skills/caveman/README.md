@@ -2,49 +2,13 @@
 
 Talk like smart caveman. Same brain, fewer tokens.
 
-## What it does
+Compresses replies by dropping articles, filler, pleasantries, hedging and conjunctions, while keeping code, error strings and technical terms exact. One level only (the old `ultra`); the lite, full and wenyan levels were removed because they were unused.
 
-Compress model responses to caveman-style prose by dropping articles, filler,
-pleasantries, and hedging. Instruction preserves technical detail, code blocks,
-error strings, and symbols. Result depends on model and workload; no aggregate
-reduction or quality-equivalence claim is published, and mode persists until
-changed or stopped.
-
-Six intensity levels:
-
-| Level | What change |
-|-------|-------------|
-| `lite` | Drop filler/hedging. Sentences stay full. Professional but tight. |
-| `full` | Default. Drop articles, fragments OK, short synonyms. |
-| `ultra` | Strip conjunctions when meaning stays clear. No prose abbreviations or arrows. |
-| `wenyan-lite` | Semi-classical Chinese; keep grammar, remove filler. |
-| `wenyan-full` | Maximum classical terseness. |
-| `wenyan-ultra` | Extreme compression while keeping classical Chinese feel. |
-
-Auto-clarity rule: caveman drops to normal prose for security warnings, irreversible-action confirmations, multi-step sequences where fragment ambiguity risks misread, and when user repeats a question. Resumes after the clear part.
-
-## How to invoke
+Drops to plain prose for security warnings, irreversible-action confirmations, ambiguous multi-step sequences, and repeated questions. Commits, docs, PR and issue bodies stay normal prose.
 
 ```
-/caveman              # full mode (default)
-/caveman lite         # lighter compression
-/caveman ultra        # extreme compression
-/caveman wenyan-full  # classical Chinese
-stop caveman          # back to normal prose
+/caveman        # on
+stop caveman    # back to normal prose
 ```
 
-## Example output
-
-Question: "Why does my React component re-render?"
-
-Normal prose:
-> Your component re-renders because you create a new object reference each render. Wrapping it in `useMemo` will fix the issue.
-
-Caveman (full):
-> New object ref each render. Inline object prop = new ref = re-render. Wrap in `useMemo`.
-
-Caveman (ultra):
-> Inline object prop, new ref, re-render. `useMemo`.
-
-## See also
-- [`SKILL.md`](./SKILL.md): full LLM-facing instructions
+See [`SKILL.md`](./SKILL.md) for the instructions the model reads.
