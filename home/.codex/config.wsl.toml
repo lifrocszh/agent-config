@@ -61,7 +61,7 @@ trust_level = "trusted"
 [projects."/mnt/c/Study/projects/runlens"]
 trust_level = "trusted"
 
-[projects."/home/lifrocs/agent-config"]
+[projects."/home/lifrocs/projects/agent-config"]
 trust_level = "trusted"
 
 [tui]

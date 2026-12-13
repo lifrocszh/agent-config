@@ -34,6 +34,11 @@ link_path() {
   printf 'Linked: %s\n' "$target_path"
 }
 
+# Drop links left dangling by a moved repo or removed files (e.g. Pi APPEND_SYSTEM.md).
+for stale in "$HOME/.pi/agent/APPEND_SYSTEM.md" "$HOME/.pi/agent/prompts" "$HOME/.pi/agent/agents"; do
+  if [ -L "$stale" ] && [ ! -e "$stale" ]; then rm "$stale"; printf 'Removed dangling: %s\n' "$stale"; fi
+done
+
 link_path "$repo_dir/CLAUDE.md" "$HOME/.codex/AGENTS.md" ".codex/AGENTS.md"
 if [ -n "${WSL_DISTRO_NAME:-}" ]; then
   link_path "$repo_dir/home/.codex/config.wsl.toml" "$HOME/.codex/config.toml" ".codex/config.toml"
