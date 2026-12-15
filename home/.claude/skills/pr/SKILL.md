@@ -1,6 +1,6 @@
 ---
 name: pr
-description: "Use when writing a PR body."
+description: "Use when writing a PR body, or when the user asks to commit, push and open a PR."
 metadata:
   credits:
     skill: show-me

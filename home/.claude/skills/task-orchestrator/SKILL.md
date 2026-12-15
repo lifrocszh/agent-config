@@ -41,6 +41,20 @@ Give every worker a self-contained brief containing:
 - Expected report and locations for detailed evidence or artifacts.
 - Delegation permission. Default: perform the task directly. If children are useful, explicitly assign their scope, allowed route, maximum count, and depth; children do not delegate further unless authorized.
 
+Standard worker brief (fill in every line, delete none):
+
+```
+Goal and your part:
+Owned files (change only these):
+Read-only inputs:
+Offline: no network, no sending, posting or publishing anything.
+Done means (checkable):
+Verify by: <command or readback>
+Report format: outcome, files changed, checks and results, unresolved issues. Plain prose, no persona styling.
+```
+
+Workers run without the interactive style skills (`caveman`, `ponytail`): their reports are read by others, so plain prose.
+
 Provide relevant context fully; never assume a fresh worker knows this conversation. Workers inherit the task's permissions, not broader authority to publish, send messages, or change unrelated configuration.
 
 ## Reports and acceptance
@@ -50,6 +64,15 @@ Ask for a compact report covering outcome, findings or changes, affected resourc
 Use another worker for verification when complexity or risk warrants it. Give that verifier the requirements, relevant artifacts, and checks to perform so it can assess the result independently. Require evidence for each acceptance criterion and validation appropriate to the task; a successful process exit or worker assertion alone is insufficient. For live artifact changes, compare readback against the intended result.
 
 The main agent reviews compact evidence, resolves disagreements, and owns final acceptance. Inspect targeted source or run a decisive check when reports conflict or leave a material gap. After a focused repair fails or a capability mismatch appears, improve the brief or escalate through an authorized route instead of repeating the same unsuccessful assignment. Reserve expensive reasoning for decisions that need it.
+
+## Batch status and resume
+
+For a batch of repeated units (trials, files, lessons), when it stalls or the user asks for a status check:
+
+1. Match code, model, prompts, inputs and the repetition plan to the original run before trusting its numbers.
+2. Count each unit once. Separate valid results, infrastructure failures, active units and missing units; report counts with the planned total as the denominator.
+3. Wrong answers count. Never retry failed-but-valid units until they pass.
+4. Only if the user authorized a resume: retry just the infrastructure failures and missing units, within budget, and test one unit per affected provider before scaling up. Status only means launch nothing.
 
 ## Active progress updates
 

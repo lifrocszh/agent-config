@@ -30,3 +30,13 @@ After `git pull`, linked files update in place. Start a new Codex session, run `
 ## Local machine inventory
 
 The Mac inventory reflects current top-level Homebrew formulae. `rg` currently resolves to the Codex CLI bundled binary. Add WSL tools and package-manager details after checking that environment. The inventory is a reference only; install or update tools manually.
+
+## Windows without WSL
+
+`setup-links.ps1` is the native Windows counterpart of `setup-links.sh`: it junctions the skills folder into `~/.claude/skills` and `~/.agents/skills` and copies `CLAUDE.md` to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`. Rerun it after a `git pull` that changes `CLAUDE.md`. `setup-links.ps1 -Check` reports links that are missing or stale.
+
+## Notes
+
+- `x-test-2` is the SoCLaaS alias for the cheap worker route used by `task-orchestrator`. Keep it.
+- `home/.claude/skills-archive/` holds retired skills (kept in git, not loaded). `home/.claude/skills-study/` holds study-only skills; link them into `skills/` when wanted.
+- `agent-setup-review` is the periodic review skill: scan, report, user verdicts, then prune chats older than 2 months. Run it by hand.
