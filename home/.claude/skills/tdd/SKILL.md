@@ -31,6 +31,17 @@ When the shape of that interface is itself in question (how deep the module is, 
 - **Tautological**: the assertion recomputes the expected value the way the code does (`expect(add(a, b)).toBe(a + b)`, a snapshot derived by hand the same way, a constant asserted equal to itself), so it passes by construction and can never disagree with the code. Expected values must come from an independent source of truth: a known-good literal, a worked example, the spec.
 - **Horizontal slicing**: writing all tests first, then all implementation. Bulk tests verify _imagined_ behavior: you test the _shape_ of things rather than user-facing behavior, the tests go insensitive to real changes, and you commit to test structure before understanding the implementation. Work in **vertical slices** instead: one test → one implementation → repeat, each test a **tracer bullet** that responds to what the last cycle taught you.
 
+## Is the test any good?
+
+Judge each finished test against two imagined edits:
+
+- **Break the behavior** (a wrong value, a skipped or doubled effect). If the test still passes, it proves nothing. Usual causes: a loose assertion, or an expected value computed by the code under test.
+- **Change the internals** and keep every observable result. If the test fails, it is pinned to the implementation.
+
+Keep a test that catches the first edit and survives the second. Rewrite or delete the rest.
+
+Make the check a script, not a one-time look. Run the test red first and keep the command and its failing output as evidence. A check you have not seen fail is not yet a check.
+
 ## Rules of the loop
 
 - **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
