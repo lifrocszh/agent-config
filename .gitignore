@@ -10,6 +10,8 @@
 **/session*.jsonl
 **/.system/
 **/synced/
+# Stub written by the Rex CLI on the laptop; regenerated there, not source.
+home/.claude/skills/rex/
 
 # Project settings for this repo itself (the cloud session hook), not the home/ config mirror.
 !/.claude/settings.json
