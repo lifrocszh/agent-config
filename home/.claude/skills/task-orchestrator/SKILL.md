@@ -49,7 +49,7 @@ Owned files (change only these):
 Read-only inputs:
 Offline: no network, no sending, posting or publishing anything.
 Done means (checkable):
-Verify by: <command or readback>
+Verify by: <the command in docs/agents/check.md, plus any task-specific command or readback>
 Report format: outcome, files changed, checks and results, unresolved issues. Plain prose, no persona styling.
 ```
 
@@ -62,6 +62,8 @@ Provide relevant context fully; never assume a fresh worker knows this conversat
 Ask for a compact report covering outcome, findings or changes, affected resources, checks and results, evidence paths, unresolved issues, and the next dependency. Research reports preserve decisive facts, exceptions, and source locations. Keep raw logs and extensive excerpts in files.
 
 Use another worker for verification when complexity or risk warrants it. Give that verifier the requirements, relevant artifacts, and checks to perform so it can assess the result independently. Require evidence for each acceptance criterion and validation appropriate to the task; a successful process exit or worker assertion alone is insufficient. For live artifact changes, compare readback against the intended result.
+
+Before accepting any worker's result, compare the files it changed with the owned files in its brief: run `git diff --name-only <base>` and `git ls-files --others --exclude-standard` in the worker's worktree. Any file outside the owned list makes the result rejected. Revert or discard that edit, then repair with a sharper brief or escalate; do not accept it and do not fold it in by hand.
 
 The main agent reviews compact evidence, resolves disagreements, and owns final acceptance. Inspect targeted source or run a decisive check when reports conflict or leave a material gap. After a focused repair fails or a capability mismatch appears, improve the brief or escalate through an authorized route instead of repeating the same unsuccessful assignment. Reserve expensive reasoning for decisions that need it.
 
