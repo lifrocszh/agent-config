@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.
 
-The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+The issue tracker should have been provided to you (`docs/agents/issue-tracker.md`). If not, tell the user to run `/setup-matt-pocock-skills`.
 
 ## Process
 
@@ -16,7 +16,7 @@ The issue tracker and triage label vocabulary should have been provided to you. 
 
 Check with the user that these seams match their expectations.
 
-3. Write the spec using the template below, then publish it to the project issue tracker. Apply the `ready-for-agent` triage label - no need for additional triage.
+3. Write the spec using the template below, then publish it to the project issue tracker. Apply the `ready-for-agent` label - no need for additional triage.
 
 <spec-template>
 
@@ -28,17 +28,17 @@ The problem that the user is facing, from the user's perspective.
 
 The solution to the problem, from the user's perspective.
 
-## User Stories
+## Behaviours
 
-A LONG, numbered list of user stories. Each user story should be in the format of:
+A numbered list of the observable behaviours the feature must have. Each one is something a test or command at an agreed seam can see, and each is mapped to a test decision:
 
-1. As an <actor>, I want a <feature>, so that <benefit>
+1. <Behaviour, stated as observable input and output> → <test decision: the seam, and the named test or command that checks it>
 
-<user-story-example>
-1. As a mobile bank customer, I want to see balance on my accounts, so that I can make better informed decisions about my spending
-</user-story-example>
+<behaviour-example>
+1. Asking for the balance of an existing account returns its current amount in the account's currency → balance read at the accounts seam; test `balance_of_existing_account_returns_amount`
+</behaviour-example>
 
-This list of user stories should be extremely extensive and cover all aspects of the feature.
+Keep the list to what you will verify. A behaviour with no test decision is either dropped or marked "not tested" with the reason. A long unverified list generates bulk that nothing checks.
 
 ## Implementation Decisions
 
@@ -61,7 +61,8 @@ Exception: if a prototype produced a snippet that encodes a decision more precis
 A list of testing decisions that were made. Include:
 
 - A description of what makes a good test (only test external behavior, not implementation details)
-- Which modules will be tested
+- Which modules will be tested, and the seam for each
+- Any behaviour in the list above that is not tested, and why
 - Prior art for the tests (i.e. similar types of tests in the codebase)
 
 ## Out of Scope
