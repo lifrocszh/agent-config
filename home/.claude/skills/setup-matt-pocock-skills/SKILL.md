@@ -1,6 +1,6 @@
 ---
 name: setup-matt-pocock-skills
-description: "Configure this repo for the engineering skills: set up its issue tracker, triage label vocabulary, and domain doc layout. Run once before first use of the other engineering skills."
+description: "Configure this repo for the engineering skills: set up its issue tracker, its one check command, and domain doc layout. Run once before first use of the other engineering skills."
 disable-model-invocation: true
 ---
 
@@ -9,7 +9,7 @@ disable-model-invocation: true
 Scaffold the per-repo configuration that the engineering skills assume:
 
 - **Issue tracker**: where issues live (GitHub by default; local markdown is also supported out of the box)
-- **Triage labels**: the strings used for the five canonical triage roles
+- **Check command**: the one command that verifies work (format, lint, types, tests; offline and fast)
 - **Domain docs**: where `CONTEXT.md` and ADRs live, and the consumer rules for reading them
 
 This is a prompt-driven skill, not a deterministic script. Explore, present what you found, confirm with the user, then write.
@@ -25,6 +25,7 @@ Look at the current repo to understand its starting state. Read whatever exists;
 - `CONTEXT.md` and `CONTEXT-MAP.md` at the repo root
 - `docs/adr/` and any `src/*/docs/adr/` directories
 - `docs/agents/`: does this skill's prior output already exist?
+- Check command candidates: an executable `./check` or `scripts/check`, a `check` target in `Makefile` or `justfile`, `scripts` in `package.json`, `[tool.*]` and test config in `pyproject.toml`, `Cargo.toml`, and the commands in CI config (`.github/workflows/`)
 - `.scratch/`: a sign that a local-markdown issue tracker convention is already in use
 - Monorepo signals: a `pnpm-workspace.yaml`, a `workspaces` field in `package.json`, or a populated `packages/*` with its own `src/`. These are present only in a genuinely large multi-package repo; their absence means single-context, which is almost every repo.
 
@@ -47,11 +48,13 @@ Default posture: these skills were designed for GitHub. If a `git remote` points
 
 Record the choice in `docs/agents/issue-tracker.md`.
 
-**Section B: Triage label vocabulary.** `to-tickets` and `to-spec` apply `ready-for-agent`, so ask exactly one question:
+**Section B: Check command.** Every skill that finishes work needs one command that says whether the work is good. Propose the command exploration found, or a single wrapper over the separate ones, and ask exactly one question:
 
-> Do you want to keep the default triage labels? (recommended: **yes**)
+> What is the one command that checks this repo? (proposed: `<command>`)
 
-The defaults are the five canonical roles, each label string equal to its name: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. On **yes**, write them as-is. Only if the user says no, usually because their tracker already uses other names (e.g. `bug:triage` for `needs-triage`), collect the overrides so `to-tickets` and `to-spec` apply existing labels instead of creating duplicates.
+It must run format, lint, types and tests together, work offline, finish fast, and exit non-zero on any failure. Verify it exists and runs before recording it. If the repo has only separate commands, propose one wrapper script (for example `./check`) that runs them in order and stops at the first failure; do not create it without the user's yes. If the repo has no checks at all, record that as "none yet" with the gap, rather than inventing a command.
+
+Record the exact command in `docs/agents/check.md`.
 
 **Section C: Domain docs.** Default to **single-context** (one `CONTEXT.md` + `docs/adr/` at the repo root). This fits almost every repo; write it without asking.
 
@@ -62,7 +65,7 @@ Offer **multi-context** (a root `CONTEXT-MAP.md` pointing to per-context `CONTEX
 Show the user a draft of:
 
 - The `## Agent skills` block to add to whichever of `CLAUDE.md` / `AGENTS.md` is being edited (see step 4 for selection rules)
-- The contents of `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, and `docs/agents/triage-labels.md`
+- The contents of `docs/agents/issue-tracker.md`, `docs/agents/check.md`, and `docs/agents/domain.md`
 
 Let them edit before writing.
 
@@ -87,9 +90,9 @@ The block:
 
 [one-line summary of where issues are tracked]. See `docs/agents/issue-tracker.md`.
 
-### Triage labels
+### Check command
 
-[one-line summary of the label vocabulary]. See `docs/agents/triage-labels.md`.
+Run `[the exact command]` to verify your work. See `docs/agents/check.md`.
 
 ### Domain docs
 
@@ -101,7 +104,7 @@ Then write the docs files using the seed templates in this skill folder as a sta
 - [issue-tracker-github.md](./issue-tracker-github.md): GitHub issue tracker
 - [issue-tracker-gitlab.md](./issue-tracker-gitlab.md): GitLab issue tracker
 - [issue-tracker-local.md](./issue-tracker-local.md): local-markdown issue tracker
-- [triage-labels.md](./triage-labels.md): label mapping
+- [check.md](./check.md): the one check command
 - [domain.md](./domain.md): domain doc consumer rules + layout
 
 For "other" issue trackers, write `docs/agents/issue-tracker.md` from scratch using the user's description.
