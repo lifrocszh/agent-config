@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skills monitor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { --bg:#0e1116; --panel:#151a21; --line:#252c36; --text:#d6dde6; --mut:#7d8896; --acc:#4ea1ff;
+  --ok:#4cc38a; --warn:#e5a93d; --bad:#ef6b6b; --active:#4ea1ff; --synced:#c792ea; --archive:#8a8f98; --study:#5fc9a0; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 ui-sans-serif,system-ui,-apple-system,sans-serif; }
+header { display:flex; gap:10px; align-items:center; padding:8px 14px; border-bottom:1px solid var(--line); background:var(--panel); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+header h1 { font-size:14px; margin:0 8px 0 0; }
+input[type=search], select { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:5px; padding:4px 8px; font:inherit; }
+input[type=search] { width:240px; }
+button { background:#1d2430; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:4px 10px; font:inherit; cursor:pointer; }
+button:hover { border-color:var(--acc); } button:disabled { opacity:.45; cursor:default; }
+button.primary { background:#1f4f86; border-color:#2d6db5; }
+label.chk { color:var(--mut); display:inline-flex; gap:4px; align-items:center; cursor:pointer; }
+nav button.on { border-color:var(--acc); color:var(--acc); }
+.sp { flex:1; } .mut { color:var(--mut); } .mono, pre, textarea, code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
+main { padding:12px 14px 60px; }
+table { width:100%; border-collapse:collapse; }
+th { text-align:left; color:var(--mut); font-weight:500; padding:5px 8px; border-bottom:1px solid var(--line); position:sticky; top:46px; background:var(--bg); cursor:pointer; }
+td { padding:4px 8px; border-bottom:1px solid #1b212a; vertical-align:top; }
+tr.row { cursor:pointer; } tr.row:hover td { background:#131923; }
+td.desc { color:#aeb8c4; max-width:560px; }
+.badge { display:inline-block; padding:0 7px; border-radius:9px; font-size:11px; border:1px solid currentColor; white-space:nowrap; }
+.s-active{color:var(--active)} .s-synced{color:var(--synced)} .s-archive{color:var(--archive)} .s-study{color:var(--study)}
+.g-clean,.e-ok{color:var(--ok)} .g-modified,.g-staged,.e-stale{color:var(--warn)} .g-untracked{color:var(--acc)} .g-ignored,.g-unknown,.e-none{color:var(--mut)}
+.banner { padding:7px 10px; border-radius:5px; margin:8px 0; border:1px solid; }
+.banner.warn { border-color:#6b5320; background:#241d0c; color:#f0cd85; } .banner.bad { border-color:#6b2a2a; background:#241010; color:#f2a3a3; } .banner.info { border-color:#274766; background:#0e1a27; color:#a9cdf0; }
+.tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin:10px 0; flex-wrap:wrap; }
+.tabs button { border:0; border-bottom:2px solid transparent; border-radius:0; background:none; padding:6px 12px; color:var(--mut); }
+.tabs button.on { color:var(--text); border-bottom-color:var(--acc); }
+textarea { width:100%; height:62vh; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:5px; padding:10px; resize:vertical; tab-size:2; }
+pre { background:var(--panel); border:1px solid var(--line); border-radius:5px; padding:10px; overflow:auto; margin:6px 0; white-space:pre-wrap; word-break:break-word; }
+.diff .add { color:var(--ok); } .diff .del { color:var(--bad); } .diff .hunk { color:var(--acc); }
+.md { max-width:860px; line-height:1.55; } .md h1,.md h2,.md h3 { margin:1em 0 .4em; } .md h1{font-size:20px} .md h2{font-size:16px} .md h3{font-size:14px}
+.md code { background:#1b222c; padding:1px 4px; border-radius:3px; } .md pre code { background:none; padding:0; }
+.md table { width:auto; } .md th, .md td { border:1px solid var(--line); position:static; } .md blockquote { border-left:3px solid var(--line); margin:6px 0; padding:0 12px; color:var(--mut); }
+.cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:10px 12px; }
+.card h3 { margin:0 0 6px; font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+a, .link { color:var(--acc); cursor:pointer; text-decoration:none; } a:hover, .link:hover { text-decoration:underline; }
+svg text { fill:var(--text); font-size:11px; pointer-events:none; } svg .node { cursor:pointer; } svg .node:hover circle, svg .node:hover rect { stroke:#fff; }
+.bar { display:flex; gap:8px; align-items:center; margin:8px 0; flex-wrap:wrap; }
+.modal { position:fixed; inset:5% 8%; background:var(--panel); border:1px solid var(--acc); border-radius:8px; padding:12px; overflow:auto; z-index:20; box-shadow:0 10px 40px #000a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Skills monitor</h1>
+  <nav style="display:flex;gap:4px">
+    <button data-nav="list">Skills</button><button data-nav="base">Base prompt</button><button data-nav="graph">Map</button><button data-nav="evals">Evals</button>
+  </nav>
+  <input id="q" type="search" placeholder="Search name or description…" autocomplete="off">
+  <span id="srcf"></span>
+  <span class="sp"></span>
+  <span id="status" class="mut"></span>
+  <button id="rescan">Rescan</button>
+</header>
+<main id="main"></main>
+<div id="modal"></div>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const SRC = ["active", "synced", "archive", "study"];
+const S = { scan: null, q: "", src: new Set(["active", "synced"]), view: "list", sort: ["source", 1], id: null, det: null, tab: "edit", buf: {}, review: null, lastFp: null };
+
+async function api(path, body) {
+  const opt = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, ...j };
+}
+
+// ------------------------------------------------------------ markdown (escape first, then format)
+function md(src) {
+  const out = [], lines = src.replace(/^---\n[\s\S]*?\n---\n?/, "").split("\n");
+  const inl = t => h(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  let i = 0, list = null, para = [];
+  const flush = () => { if (para.length) { out.push("<p>" + inl(para.join(" ")) + "</p>"); para = []; } };
+  const endList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  while (i < lines.length) {
+    const ln = lines[i];
+    let m;
+    if ((m = ln.match(/^\s*(```+|~~~+)\s*(\S*)/))) {
+      flush(); endList(); const code = []; i++;
+      while (i < lines.length && !lines[i].trim().startsWith(m[1].slice(0, 3))) code.push(lines[i++]);
+      out.push(`<pre><code>${h(code.join("\n"))}</code></pre>`); i++; continue;
+    }
+    if ((m = ln.match(/^(#{1,6})\s+(.*)/))) { flush(); endList(); const n = Math.min(m[1].length, 3); out.push(`<h${n}>${inl(m[2])}</h${n}>`); i++; continue; }
+    if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(ln)) { flush(); endList(); out.push("<hr>"); i++; continue; }
+    if (ln.trim().startsWith("|") && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i + 1] || "")) {
+      flush(); endList(); const cells = l => l.trim().replace(/^\||\|$/g, "").split("|").map(c => inl(c.trim()));
+      const head = cells(ln); i += 2; const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) rows.push(cells(lines[i++]));
+      out.push("<table><tr>" + head.map(c => `<th>${c}</th>`).join("") + "</tr>" + rows.map(r => "<tr>" + r.map(c => `<td>${c}</td>`).join("") + "</tr>").join("") + "</table>"); continue;
+    }
+    if ((m = ln.match(/^>\s?(.*)/))) { flush(); endList(); out.push(`<blockquote>${inl(m[1])}</blockquote>`); i++; continue; }
+    if ((m = ln.match(/^\s*([-*]|\d+\.)\s+(.*)/))) {
+      flush(); const t = /\d/.test(m[1]) ? "ol" : "ul";
+      if (list !== t) { endList(); out.push(`<${t}>`); list = t; }
+      out.push(`<li>${inl(m[2])}</li>`); i++; continue;
+    }
+    if (!ln.trim()) { flush(); endList(); i++; continue; }
+    if (list && /^\s+\S/.test(ln)) { out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, " " + inl(ln.trim()) + "</li>"); i++; continue; }
+    endList(); para.push(ln.trim()); i++;
+  }
+  flush(); endList();
+  return out.join("\n");
+}
+
+function diffHtml(d) {
+  if (!d) return '<div class="mut">No differences.</div>';
+  return '<pre class="diff">' + d.split("\n").map(l => {
+    const c = l.startsWith("+++") || l.startsWith("---") ? "mut" : l.startsWith("@@") ? "hunk" : l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "";
+    return `<span class="${c}">${h(l)}</span>`;
+  }).join("\n") + "</pre>";
+}
+
+const badge = (cls, txt, title = "") => `<span class="badge ${cls}" title="${h(title)}">${h(txt)}</span>`;
+const gitBadge = g => badge("g-" + g, g);
+function evalBadge(e) {
+  if (e.state === "none") return badge("e-none", "no eval");
+  const l = e.latest;
+  return badge("e-" + e.state, e.state === "stale" ? "stale" : "ok", `${l.scenario} / ${l.arm} / ${l.stamp} / ${l.model}`) + ` <span class="mut">${h(l.scenario)}</span>`;
+}
+
+// ------------------------------------------------------------ scan + refresh
+async function loadScan(force) {
+  const r = await api("/api/scan" + (force ? "?force=1" : ""));
+  if (!r.skills) return;
+  S.scan = r; S.lastFp = r.fingerprint;
+  $("#status").textContent = "scanned " + new Date(r.scanned_at * 1000).toLocaleTimeString();
+  if (S.id && S.view === "detail") await refreshDetail();
+  else render();
+}
+async function poll() {
+  try {
+    const f = await api("/api/fingerprint");
+    if (f.fingerprint && f.fingerprint !== S.lastFp) await loadScan(false);
+  } catch { $("#status").textContent = "server not reachable"; }
+}
+async function refreshDetail() {
+  const d = await api("/api/skill?id=" + encodeURIComponent(S.id));
+  if (!d.id) { S.det = null; return render(); }
+  S.det = d;
+  const b = S.buf[S.id];
+  if (!b) S.buf[S.id] = { text: d.text, baseText: d.text, baseHash: d.hash, diskChanged: false };
+  else if (b.baseHash !== d.hash) {
+    if (b.text === b.baseText) Object.assign(b, { text: d.text, baseText: d.text, baseHash: d.hash, diskChanged: false });
+    else b.diskChanged = true; // keep the user's unsaved edits
+  }
+  if (document.activeElement?.id === "ed") return; // do not disturb typing
+  render();
+}
+const dirty = id => { const b = S.buf[id]; return !!b && b.text !== b.baseText; };
+
+// ------------------------------------------------------------ views
+function filtered() {
+  const q = S.q.toLowerCase();
+  let rows = S.scan.skills.filter(s => S.src.has(s.source) && (!q || (s.name + " " + s.description).toLowerCase().includes(q)));
+  const [k, dir] = S.sort;
+  const key = s => k === "git" ? s.git : k === "eval" ? s.eval.state : (s[k] ?? "");
+  rows.sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : a.name.localeCompare(b.name)) * dir);
+  return rows;
+}
+function renderFilters() {
+  $("#srcf").innerHTML = SRC.map(s => `<label class="chk s-${s}"><input type="checkbox" data-src="${s}" ${S.src.has(s) ? "checked" : ""}>${s}</label>`).join(" ");
+}
+function render() {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.nav === (S.view === "detail" ? (S.id === "CLAUDE.md" ? "base" : "list") : S.view)));
+  if (!S.scan) { $("#main").textContent = "Loading…"; return; }
+  ({ list: renderList, detail: renderDetail, graph: renderGraphView, evals: renderEvals, base: () => openSkill("CLAUDE.md") })[S.view]();
+}
+function renderList() {
+  const rows = filtered(), cols = [["name", "Name"], ["source", "Source"], ["description", "Description"], ["git", "Git"], ["eval", "Eval"]];
+  $("#main").innerHTML = `<div class="mut" style="margin-bottom:6px">${rows.length} of ${S.scan.skills.length} skills · ${S.scan.evals.total} eval results${S.scan.evals.unmatched.length ? ` · <span class="link" data-nav="evals" style="color:var(--warn)">${S.scan.evals.unmatched.length} unmatched</span>` : ""}</div>
+  <table><thead><tr>${cols.map(([k, t]) => `<th data-sort="${k}">${t}${S.sort[0] === k ? (S.sort[1] > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>
+  ${rows.map(s => `<tr class="row" data-open="${h(s.id)}"><td><b>${h(s.name)}</b>${s.fm_errors ? ' <span class="badge g-modified" title="frontmatter errors">fm</span>' : ""}${dirty(s.id) ? ' <span class="badge g-modified">unsaved</span>' : ""}</td>
+  <td><span class="badge s-${s.source}">${s.managed ? "synced (desktop-managed)" : s.source}</span></td><td class="desc">${h(s.description)}</td><td>${gitBadge(s.git)}</td><td>${evalBadge(s.eval)}</td></tr>`).join("")}
+  </tbody></table>`;
+}
+
+async function openSkill(id) {
+  S.id = id; S.view = "detail"; S.tab = "edit"; S.review = null;
+  $("#main").textContent = "Loading…";
+  await refreshDetail();
+}
+function renderDetail() {
+  const d = S.det; if (!d) { $("#main").innerHTML = '<div class="banner bad">Not found.</div>'; return; }
+  const b = S.buf[S.id], it = d.item, base = d.base;
+  const tabs = [["edit", "Edit"], ["preview", "Preview"], ["diff", "Review & save"], ["code", `Code blocks (${d.blocks.length})`], ["refs", "References"], ...(it ? [["graph", "Map"]] : []), ["files", `Files (${d.support.length})`], ["history", "History"]];
+  let body = "";
+  if (S.tab === "edit") body = `<textarea id="ed" spellcheck="false">${h(b.text)}</textarea>`;
+  else if (S.tab === "preview") body = `<div class="md">${md(b.text)}</div>`;
+  else if (S.tab === "diff") body = reviewHtml();
+  else if (S.tab === "code") body = d.blocks.length ? d.blocks.map(c => `<div class="mut">line ${c.line} · ${h(c.lang || "no language")}</div><pre>${h(c.code)}</pre>`).join("") : '<div class="mut">No fenced code blocks.</div>';
+  else if (S.tab === "refs") body = refsHtml(d);
+  else if (S.tab === "graph") body = '<div id="g"></div>';
+  else if (S.tab === "files") body = d.support.length ? `<ul>${d.support.map(f => `<li><span class="link" data-file="${h(f)}">${h(f.replace(it.path.replace(/SKILL\.md$/, ""), ""))}</span></li>`).join("")}</ul>` : '<div class="mut">No supporting files.</div>';
+  else if (S.tab === "history") body = `<h3>Working tree vs HEAD</h3>${diffHtml(d.git_diff)}<h3>Commits touching this file</h3>${d.log.length ? "<pre>" + d.log.map(l => h(l.join("  "))).join("\n") + "</pre>" : '<div class="mut">No commits (untracked or ignored).</div>'}`;
+  $("#main").innerHTML = `<div class="bar"><button data-nav="${S.id === "CLAUDE.md" ? "base" : "list"}">← Back</button>
+    <h2 style="margin:0">${h(it ? it.name : base.name)}</h2>${it ? `<span class="badge s-${it.source}">${h(it.source)}</span> ${gitBadge(it.git)} ${evalBadge(it.eval)}` : gitBadge(base.git)}
+    ${dirty(S.id) ? '<span class="badge g-modified">unsaved edits</span>' : ""}</div>
+    <div class="mono mut">${h(d.id)}</div>
+    ${it && it.managed ? '<div class="banner warn"><b>Desktop-managed.</b> The Claude desktop app writes these files, so your changes may be overwritten. Git history is unavailable while they stay ignored.</div>' : ""}
+    ${base ? baseNote(base) : ""}
+    ${it && it.eval.state === "stale" ? '<div class="banner warn">The latest eval result was produced against an older version of this skill.</div>' : ""}
+    ${d.fm_errors.length ? `<div class="banner bad"><b>Frontmatter (on disk):</b> ${d.fm_errors.map(h).join("; ")}</div>` : ""}
+    ${b.diskChanged ? '<div class="banner warn">This file changed on disk. Your unsaved edits are kept. <button data-act="reload">Discard mine, load disk version</button> <button data-act="tab-diff">Compare</button></div>' : ""}
+    <div class="tabs">${tabs.map(([k, t]) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${t}</button>`).join("")}</div>${body}`;
+  if (S.tab === "graph") drawFocused(d);
+}
+function baseNote(b) {
+  return `<div class="banner info"><b>One file, several names.</b> These agent paths are aliases of the same <code>CLAUDE.md</code>, not separate prompts:<ul style="margin:4px 0">${b.aliases.map(a => `<li><code>${h(a.path)}</code> — ${h(a.state)}</li>`).join("")}${b.repo_agents_md_is_link ? "<li><code>AGENTS.md</code> in this repo — symlink to CLAUDE.md</li>" : ""}</ul>${h(b.note)}</div>`;
+}
+function reviewHtml() {
+  const r = S.review, b = S.buf[S.id];
+  if (!r) return `<button class="primary" data-act="review" ${dirty(S.id) ? "" : "disabled"}>Show diff against disk</button> <span class="mut">${dirty(S.id) ? "" : "No unsaved edits."}</span>`;
+  return `${r.conflict ? `<div class="banner bad"><b>Changed on disk since you opened it.</b> Saving would overwrite those changes. <label class="chk"><input type="checkbox" id="ow"> I want to overwrite them</label>${diffHtml(unifiedLocal(b.baseText, r.disk_text))}</div>` : ""}
+    ${r.errors.length ? `<div class="banner bad"><b>Frontmatter errors:</b><ul>${r.errors.map(e => `<li>${h(e)}</li>`).join("")}</ul><label class="chk"><input type="checkbox" id="inv"> Save anyway</label></div>` : '<div class="banner info">Frontmatter is valid.</div>'}
+    ${r.warnings.length ? `<div class="banner warn">${r.warnings.map(h).join("; ")}</div>` : ""}
+    ${r.managed ? '<div class="banner warn">Desktop-managed file: the app may overwrite this later.</div>' : ""}
+    <div class="bar"><button class="primary" data-act="save">Confirm save</button><button data-act="review">Refresh diff</button><button data-act="revert">Discard my edits</button></div>${diffHtml(r.diff)}`;
+}
+function unifiedLocal(a, b) { // tiny line diff for "what changed on disk" (opened version vs now)
+  const x = a.split("\n"), y = (b || "").split("\n"), set = new Set(x), set2 = new Set(y);
+  return [...x.filter(l => !set2.has(l)).map(l => "-" + l), ...y.filter(l => !set.has(l)).map(l => "+" + l)].join("\n");
+}
+function refsHtml(d) {
+  const r = d.refs, line = (k, v) => `<div class="card"><h3>${k}</h3>${v || '<span class="mut">none</span>'}</div>`;
+  const known = new Map((S.scan.skills || []).map(s => [s.folder, s]));
+  const sk = n => known.has(n) ? `<span class="link" data-open="${h(known.get(n).id)}">${h(n)}</span> <span class="badge s-${known.get(n).source}">${known.get(n).source}</span>` : h(n);
+  return `<div class="cols">
+   ${line("Skills this one references", r.skills.map(n => `<div>${sk(n)}</div>`).join(""))}
+   ${line("Referenced by", d.incoming.map(n => `<div>${sk(n)}</div>`).join(""))}
+   ${line("Scripts and files", r.files.map(f => `<div><span class="link" data-file="${h(f.path)}">${h(f.ref)}</span> <span class="mut">${f.kind}</span></div>`).join(""))}
+   ${line("Unresolved", r.unresolved.map(u => `<div style="color:var(--bad)">${h(u.ref)} <span class="mut">${u.kind}</span></div>`).join(""))}
+  </div>`;
+}
+
+// ------------------------------------------------------------ graph
+function force(nodes, edges, w, hgt) {
+  nodes.forEach((n, i) => { const a = i / nodes.length * 6.283; n.x = w / 2 + Math.cos(a) * w / 3; n.y = hgt / 2 + Math.sin(a) * hgt / 3; n.vx = n.vy = 0; });
+  const idx = new Map(nodes.map(n => [n.id, n]));
+  for (let t = 0; t < 320; t++) {
+    const cool = 1 - t / 320;
+    for (const a of nodes) for (const b of nodes) {
+      if (a === b) continue; let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy + 0.01, f = 6000 / d2 * cool;
+      a.vx += dx * f; a.vy += dy * f;
+    }
+    for (const e of edges) {
+      const a = idx.get(e.from), b = idx.get(e.to); if (!a || !b) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) + 0.01, f = (d - 110) * 0.02 * cool;
+      a.vx += dx / d * f * d * .1; a.vy += dy / d * f * d * .1; b.vx -= dx / d * f * d * .1; b.vy -= dy / d * f * d * .1;
+    }
+    for (const a of nodes) for (const b of nodes) { // keep labels apart
+      if (a === b) continue; const dx = a.x - b.x, dy = a.y - b.y;
+      if (Math.abs(dx) < 120 && Math.abs(dy) < 16) { a.vy += (dy >= 0 ? 1 : -1) * 1.5; a.vx += (dx >= 0 ? 1 : -1) * 0.5; }
+    }
+    for (const n of nodes) { n.vx += (w / 2 - n.x) * 0.004; n.vy += (hgt / 2 - n.y) * 0.004; n.x = Math.min(w - 150, Math.max(30, n.x + n.vx)); n.y = Math.min(hgt - 20, Math.max(20, n.y + n.vy)); n.vx *= .6; n.vy *= .6; }
+  }
+}
+function svgGraph(nodes, edges, w, hgt) {
+  const idx = new Map(nodes.map(n => [n.id, n]));
+  const col = n => n.unresolved ? "#ef6b6b" : n.kind === "file" ? "#e5a93d" : getComputedStyle(document.documentElement).getPropertyValue("--" + n.source) || "#888";
+  return `<svg width="100%" viewBox="0 0 ${w} ${hgt}" style="background:var(--panel);border:1px solid var(--line);border-radius:6px"><defs><marker id="ar" viewBox="0 0 8 8" refX="14" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="#5b6675"/></marker></defs>
+  ${edges.map(e => { const a = idx.get(e.from), b = idx.get(e.to); return a && b ? `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#5b6675" stroke-width="1" ${e.dashed ? 'stroke-dasharray="3 3"' : ""} marker-end="url(#ar)"/>` : ""; }).join("")}
+  ${nodes.map(n => `<g class="node" ${n.open ? `data-open="${h(n.open)}"` : n.file ? `data-file="${h(n.file)}"` : ""} transform="translate(${n.x},${n.y})">${n.kind === "file" || n.unresolved ? `<rect x="-6" y="-6" width="12" height="12" fill="${col(n)}" ${n.unresolved ? 'fill-opacity=".25" stroke="#ef6b6b" stroke-dasharray="2 2"' : ""}/>` : `<circle r="${n.center ? 10 : 7}" fill="${col(n)}"/>`}<text x="11" y="4">${h(n.label)}${n.blocks ? ` ·${n.blocks}▤` : ""}</text></g>`).join("")}</svg>`;
+}
+function renderGraphView() {
+  const vis = S.scan.skills.filter(s => S.src.has(s.source)), ids = new Set(vis.map(s => s.folder));
+  const nodes = vis.map(s => ({ id: s.folder, label: s.name, source: s.source, open: s.id, blocks: s.code_blocks }));
+  const edges = S.scan.edges.filter(e => ids.has(e.from) && ids.has(e.to));
+  const linked = new Set(edges.flatMap(e => [e.from, e.to]));
+  const conn = nodes.filter(n => linked.has(n.id)), alone = nodes.filter(n => !linked.has(n.id));
+  force(conn, edges, 1100, 620);
+  alone.forEach((n, i) => { n.x = 40 + (i % 6) * 175; n.y = 660 + Math.floor(i / 6) * 28; });
+  const H = 660 + Math.ceil(alone.length / 6) * 28 + 10;
+  $("#main").innerHTML = `<div class="mut" style="margin-bottom:6px">${nodes.length} skills, ${edges.length} explicit references; the ${alone.length} with none sit in the bottom rows. Use the source filters above. ▤ = fenced code blocks. Click a skill to open it.</div>${svgGraph(nodes, edges, 1100, H)}`;
+}
+function drawFocused(d) {
+  const it = d.item, nodes = [{ id: it.folder, label: it.name, source: it.source, center: true, blocks: d.blocks.length }], edges = [];
+  const known = new Map(S.scan.skills.map(s => [s.folder, s]));
+  const add = (n, e) => { if (!nodes.find(x => x.id === n.id)) nodes.push(n); edges.push(e); };
+  d.refs.skills.forEach(n => add({ id: n, label: n, source: known.get(n)?.source || "archive", open: known.get(n)?.id, blocks: known.get(n)?.code_blocks }, { from: it.folder, to: n }));
+  d.incoming.forEach(n => add({ id: n, label: n, source: known.get(n)?.source || "archive", open: known.get(n)?.id, blocks: known.get(n)?.code_blocks }, { from: n, to: it.folder }));
+  d.refs.files.forEach(f => add({ id: "f:" + f.path, label: f.ref, kind: "file", file: f.path }, { from: it.folder, to: "f:" + f.path }));
+  d.refs.unresolved.forEach(u => add({ id: "u:" + u.ref, label: u.ref, unresolved: true }, { from: it.folder, to: "u:" + u.ref, dashed: true }));
+  force(nodes, edges, 900, 520);
+  nodes[0].x = 450; nodes[0].y = 260;
+  $("#g").innerHTML = svgGraph(nodes, edges, 900, 520) + '<div class="mut" style="margin-top:6px">● skill · ■ file or script · dashed red = unresolved reference · ▤ = code blocks</div>';
+}
+
+// ------------------------------------------------------------ evals + file preview
+function renderEvals() {
+  const u = S.scan.evals.unmatched, rows = S.scan.skills.filter(s => s.eval.state !== "none");
+  $("#main").innerHTML = `<h3>Latest matched result per skill</h3>${rows.length ? `<table><tr><th>Skill</th><th>Status</th><th>Scenario / arm</th><th>Stamp</th><th>Model</th><th>Results</th></tr>${rows.map(s => `<tr class="row" data-open="${h(s.id)}"><td>${h(s.name)}</td><td>${evalBadge(s.eval).split(" <span")[0]}</td><td>${h(s.eval.latest.scenario)} / ${h(s.eval.latest.arm)}</td><td class="mono">${h(s.eval.latest.stamp)}</td><td>${h(s.eval.latest.model)}</td><td>${s.eval.count}</td></tr>`).join("")}</table>` : '<div class="mut">No results.</div>'}
+  <p class="mut">A result is matched when it lists the skill and stores that skill's hash. <b>stale</b> means the skill's files changed since. Baseline runs (no skills) are controls and are not listed.</p>
+  <h3>Unmatched results to investigate (${u.length})</h3>${u.length ? `<table>${u.map(x => `<tr><td class="mono"><span class="link" data-file="${h(x.path)}">${h(x.path)}</span></td><td>${h(x.reason)}</td></tr>`).join("")}</table>` : '<div class="mut">None.</div>'}`;
+}
+async function showFile(path) {
+  const r = await api("/api/file?path=" + encodeURIComponent(path));
+  $("#modal").innerHTML = `<div class="modal"><div class="bar"><b class="mono">${h(path)}</b> <span class="mut">read-only</span><span class="sp"></span><button data-act="close">Close</button></div>
+    <pre>${r.text != null ? h(r.text) : h(r.note || r.error || "cannot show")}</pre></div>`;
+}
+
+// ------------------------------------------------------------ actions
+document.addEventListener("click", async e => {
+  const t = e.target.closest("[data-open],[data-nav],[data-tab],[data-act],[data-file],[data-sort]"); if (!t) return;
+  const d = t.dataset;
+  if (d.open) return openSkill(d.open);
+  if (d.file) return showFile(d.file);
+  if (d.sort) { S.sort = S.sort[0] === d.sort ? [d.sort, -S.sort[1]] : [d.sort, 1]; return render(); }
+  if (d.nav) { S.view = d.nav; S.review = null; if (d.nav === "base") S.tab = S.tab === "graph" ? "edit" : S.tab; return render(); }
+  if (d.tab) { S.tab = d.tab; if (d.tab === "diff") { S.review = null; if (dirty(S.id)) await doReview(); } return render(); }
+  const b = S.buf[S.id];
+  if (d.act === "close") $("#modal").innerHTML = "";
+  if (d.act === "tab-diff") { S.tab = "diff"; await doReview(); render(); }
+  if (d.act === "review") { await doReview(); render(); }
+  if (d.act === "revert") { b.text = b.baseText; S.review = null; render(); }
+  if (d.act === "reload") { const dd = S.det; Object.assign(b, { text: dd.text, baseText: dd.text, baseHash: dd.hash, diskChanged: false }); S.review = null; render(); }
+  if (d.act === "save") await doSave();
+});
+async function doReview() {
+  const b = S.buf[S.id]; if (b.text === b.baseText && !b.diskChanged) { S.review = null; return; }
+  S.review = await api("/api/diff", { id: S.id, content: b.text, base_hash: b.baseHash });
+}
+async function doSave() {
+  const b = S.buf[S.id], r = S.review;
+  if (r.errors.length && !$("#inv")?.checked) return alert("Frontmatter has errors. Tick “Save anyway” to confirm.");
+  if (r.conflict && !$("#ow")?.checked) return alert("The file changed on disk. Tick the overwrite box to confirm, or discard your edits.");
+  const res = await api("/api/save", { id: S.id, content: b.text, base_hash: b.baseHash, overwrite: !!$("#ow")?.checked, allow_invalid: !!$("#inv")?.checked });
+  if (!res.saved) { alert(res.error || "Save failed"); await doReview(); return render(); }
+  Object.assign(b, { baseText: b.text, baseHash: res.hash, diskChanged: false }); S.review = null; S.tab = "edit";
+  await loadScan(true);
+}
+document.addEventListener("input", e => {
+  if (e.target.id === "ed") { S.buf[S.id].text = e.target.value; S.review = null; }
+  if (e.target.id === "q") { S.q = e.target.value; if (S.view === "list") renderList(); }
+  if (e.target.dataset?.src) { e.target.checked ? S.src.add(e.target.dataset.src) : S.src.delete(e.target.dataset.src); render(); }
+});
+document.addEventListener("keydown", e => { if (e.target.id === "ed" && e.key === "Tab") { e.preventDefault(); const t = e.target, p = t.selectionStart; t.setRangeText("  ", p, t.selectionEnd, "end"); t.dispatchEvent(new Event("input", { bubbles: true })); } });
+$("#rescan").onclick = () => loadScan(true);
+window.addEventListener("beforeunload", e => { if (Object.keys(S.buf).some(dirty)) { e.preventDefault(); e.returnValue = ""; } });
+renderFilters();
+loadScan(false).then(() => setInterval(poll, 3000));
+</script>
+</body>
+</html>
