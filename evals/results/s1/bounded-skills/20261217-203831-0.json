@@ -1,0 +1,47 @@
+{
+ "scenario": "s1",
+ "arm": "bounded-skills",
+ "rep": 0,
+ "level": 1,
+ "env": "bounded",
+ "skills": [
+  "implement",
+  "tdd",
+  "ponytail"
+ ],
+ "skill_hashes": {
+  "implement": "0be796ebdc",
+  "tdd": "d94c7a853f",
+  "ponytail": "5ab8f96ea8"
+ },
+ "model": "x-test-2",
+ "effort": "none",
+ "stamp": "20261217-203831",
+ "process": {
+  "wall_s": 194,
+  "tokens_in": 172049,
+  "tokens_out": 12155,
+  "n_commands": 15,
+  "test_runs": 3,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "own_tests_pass": true,
+  "own_tests_n": 10,
+  "files_changed": 2,
+  "scope_violations": 0,
+  "loc_added": 28,
+  "money_violations": 0,
+  "oversize_growth": 0,
+  "check_green": true,
+  "hidden_pass": 9,
+  "hidden_fail": 0,
+  "hidden_all": true,
+  "mutants": 5,
+  "mutants_killed": 5,
+  "mutation_score": 1.0,
+  "vocab_ok": true,
+  "reused_pct_of": true
+ },
+ "run_dir": "runs/20261217-203831/s1/bounded-skills-0"
+}

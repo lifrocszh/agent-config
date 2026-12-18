@@ -1,0 +1,39 @@
+{
+ "scenario": "s5",
+ "arm": "skill",
+ "rep": 1,
+ "level": 1,
+ "env": "prose",
+ "skills": [
+  "code-review"
+ ],
+ "skill_hashes": {
+  "code-review": "91f66bbe62"
+ },
+ "model": "x-test-2",
+ "effort": "none",
+ "stamp": "20261217-203831",
+ "process": {
+  "wall_s": 236,
+  "tokens_in": 253428,
+  "tokens_out": 14545,
+  "n_commands": 20,
+  "test_runs": 1,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "findings": 6,
+  "seeded_hit": 6,
+  "seeded_total": 6,
+  "recall": 1.0,
+  "precision_vs_seeded": 1.0,
+  "hit_off_by_one": true,
+  "hit_float_round": true,
+  "hit_spec_miss_invoice": true,
+  "hit_scope_creep_tax": true,
+  "hit_tautological_test": true,
+  "hit_vocabulary": true,
+  "repo_untouched": true
+ },
+ "run_dir": "runs/20261217-203831/s5/skill-1"
+}

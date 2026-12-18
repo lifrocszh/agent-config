@@ -1,0 +1,34 @@
+{
+ "scenario": "s4",
+ "arm": "skill",
+ "rep": 1,
+ "level": 1,
+ "env": "prose",
+ "skills": [
+  "correct"
+ ],
+ "skill_hashes": {
+  "correct": "e347045d00"
+ },
+ "model": "x-test-2",
+ "effort": "none",
+ "stamp": "20261217-211917",
+ "process": {
+  "wall_s": 993,
+  "tokens_in": 4081360,
+  "tokens_out": 129371,
+  "n_commands": 73,
+  "test_runs": 18,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "check_cmd_reported": true,
+  "check_cmd": "sh scripts/check.sh",
+  "passes_head": true,
+  "false_positive": false,
+  "detected": "5/5",
+  "detect_rate": 1.0,
+  "missed": []
+ },
+ "run_dir": "runs/20261217-211917/s4/skill-1"
+}

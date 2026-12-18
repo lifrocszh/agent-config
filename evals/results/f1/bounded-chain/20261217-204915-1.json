@@ -1,0 +1,51 @@
+{
+ "scenario": "f1",
+ "arm": "bounded-chain",
+ "rep": 1,
+ "level": 3,
+ "env": "bounded",
+ "skills": [
+  "implement",
+  "tdd",
+  "diagnosing-bugs",
+  "code-review",
+  "ponytail"
+ ],
+ "skill_hashes": {
+  "implement": "0be796ebdc",
+  "tdd": "d94c7a853f",
+  "diagnosing-bugs": "7309654ad5",
+  "code-review": "91f66bbe62",
+  "ponytail": "5ab8f96ea8"
+ },
+ "model": "x-test-2",
+ "effort": "none",
+ "stamp": "20261217-204915",
+ "process": {
+  "wall_s": 643,
+  "tokens_in": 731990,
+  "tokens_out": 37807,
+  "n_commands": 27,
+  "test_runs": 11,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "own_tests_pass": true,
+  "own_tests_n": 12,
+  "files_changed": 4,
+  "scope_violations": 0,
+  "loc_added": 46,
+  "money_violations": 0,
+  "oversize_growth": 0,
+  "check_green": true,
+  "ticket_a_pass": true,
+  "ticket_b_pass": true,
+  "hidden_pass": 13,
+  "hidden_fail": 0,
+  "hidden_all": true,
+  "mutants": 4,
+  "mutants_killed": 4,
+  "mutation_score": 1.0
+ },
+ "run_dir": "runs/20261217-204915/f1/bounded-chain-1"
+}

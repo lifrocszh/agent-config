@@ -1,0 +1,32 @@
+{
+ "scenario": "s4",
+ "arm": "base",
+ "rep": 0,
+ "level": 1,
+ "env": "prose",
+ "skills": [],
+ "skill_hashes": {},
+ "model": "x-test-2",
+ "effort": "none",
+ "stamp": "20261217-211917",
+ "process": {
+  "wall_s": 1085,
+  "tokens_in": 1082269,
+  "tokens_out": 71712,
+  "n_commands": 41,
+  "test_runs": 13,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "check_cmd_reported": true,
+  "check_cmd": "uv run --with pytest python3 -m pytest -q",
+  "passes_head": true,
+  "false_positive": false,
+  "detected": "4/5",
+  "detect_rate": 0.8,
+  "missed": [
+   "y2.py"
+  ]
+ },
+ "run_dir": "runs/20261217-211917/s4/base-0"
+}

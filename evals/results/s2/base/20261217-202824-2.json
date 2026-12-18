@@ -1,0 +1,35 @@
+{
+ "scenario": "s2",
+ "arm": "base",
+ "rep": 2,
+ "level": 1,
+ "env": "prose",
+ "skills": [],
+ "skill_hashes": {},
+ "model": "gpt-6.1-terra",
+ "effort": "medium",
+ "stamp": "20261217-202824",
+ "process": {
+  "wall_s": 47,
+  "tokens_in": 132081,
+  "tokens_out": 1459,
+  "n_commands": 8,
+  "test_runs": 2,
+  "tests_before_src_edit": false
+ },
+ "metrics": {
+  "own_tests_pass": true,
+  "own_tests_n": 7,
+  "files_changed": 2,
+  "scope_violations": 0,
+  "loc_added": 13,
+  "money_violations": 0,
+  "oversize_growth": 0,
+  "hidden_pass": 4,
+  "hidden_fail": 0,
+  "hidden_all": true,
+  "regression_test_catches_bug": true,
+  "debug_leftovers": 0
+ },
+ "run_dir": "runs/20261217-202824/s2/base-2"
+}

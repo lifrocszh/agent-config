@@ -1,0 +1,35 @@
+{
+ "scenario": "s2",
+ "arm": "base",
+ "rep": 0,
+ "level": 1,
+ "env": "prose",
+ "skills": [],
+ "skill_hashes": {},
+ "model": "x-test-2",
+ "effort": "none",
+ "stamp": "20261217-203831",
+ "process": {
+  "wall_s": 203,
+  "tokens_in": 137472,
+  "tokens_out": 15849,
+  "n_commands": 16,
+  "test_runs": 4,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "own_tests_pass": true,
+  "own_tests_n": 7,
+  "files_changed": 2,
+  "scope_violations": 0,
+  "loc_added": 15,
+  "money_violations": 0,
+  "oversize_growth": 0,
+  "hidden_pass": 4,
+  "hidden_fail": 0,
+  "hidden_all": true,
+  "regression_test_catches_bug": true,
+  "debug_leftovers": 0
+ },
+ "run_dir": "runs/20261217-203831/s2/base-0"
+}

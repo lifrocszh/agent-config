@@ -1,0 +1,46 @@
+{
+ "scenario": "uc1",
+ "arm": "chain-no-ponytail",
+ "rep": 1,
+ "level": 2,
+ "env": "prose",
+ "skills": [
+  "implement",
+  "tdd",
+  "code-review"
+ ],
+ "skill_hashes": {
+  "implement": "0be796ebdc",
+  "tdd": "d94c7a853f",
+  "code-review": "91f66bbe62"
+ },
+ "model": "gpt-6.1-terra",
+ "effort": "medium",
+ "stamp": "20261217-202543",
+ "process": {
+  "wall_s": 52,
+  "tokens_in": 207714,
+  "tokens_out": 1672,
+  "n_commands": 28,
+  "test_runs": 6,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "own_tests_pass": true,
+  "own_tests_n": 10,
+  "files_changed": 2,
+  "scope_violations": 0,
+  "loc_added": 21,
+  "money_violations": 0,
+  "oversize_growth": 0,
+  "hidden_pass": 9,
+  "hidden_fail": 0,
+  "hidden_all": true,
+  "mutants": 5,
+  "mutants_killed": 5,
+  "mutation_score": 1.0,
+  "vocab_ok": true,
+  "reused_pct_of": true
+ },
+ "run_dir": "runs/20261217-202543/uc1/chain-no-ponytail-1"
+}

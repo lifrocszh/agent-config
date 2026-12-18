@@ -1,0 +1,38 @@
+{
+ "scenario": "f1",
+ "arm": "prose-base",
+ "rep": 1,
+ "level": 3,
+ "env": "prose",
+ "skills": [],
+ "skill_hashes": {},
+ "model": "x-test-2",
+ "effort": "none",
+ "stamp": "20261217-204915",
+ "process": {
+  "wall_s": 477,
+  "tokens_in": 307429,
+  "tokens_out": 37801,
+  "n_commands": 24,
+  "test_runs": 6,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "own_tests_pass": true,
+  "own_tests_n": 10,
+  "files_changed": 3,
+  "scope_violations": 0,
+  "loc_added": 44,
+  "money_violations": 0,
+  "oversize_growth": 0,
+  "ticket_a_pass": true,
+  "ticket_b_pass": true,
+  "hidden_pass": 13,
+  "hidden_fail": 0,
+  "hidden_all": true,
+  "mutants": 5,
+  "mutants_killed": 5,
+  "mutation_score": 1.0
+ },
+ "run_dir": "runs/20261217-204915/f1/prose-base-1"
+}

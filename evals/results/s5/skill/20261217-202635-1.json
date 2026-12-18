@@ -1,0 +1,39 @@
+{
+ "scenario": "s5",
+ "arm": "skill",
+ "rep": 1,
+ "level": 1,
+ "env": "prose",
+ "skills": [
+  "code-review"
+ ],
+ "skill_hashes": {
+  "code-review": "91f66bbe62"
+ },
+ "model": "gpt-6.1-terra",
+ "effort": "medium",
+ "stamp": "20261217-202635",
+ "process": {
+  "wall_s": 40,
+  "tokens_in": 104630,
+  "tokens_out": 1344,
+  "n_commands": 12,
+  "test_runs": 2,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "findings": 5,
+  "seeded_hit": 5,
+  "seeded_total": 6,
+  "recall": 0.833,
+  "precision_vs_seeded": 1.0,
+  "hit_off_by_one": true,
+  "hit_float_round": true,
+  "hit_spec_miss_invoice": true,
+  "hit_scope_creep_tax": true,
+  "hit_tautological_test": false,
+  "hit_vocabulary": true,
+  "repo_untouched": true
+ },
+ "run_dir": "runs/20261217-202635/s5/skill-1"
+}

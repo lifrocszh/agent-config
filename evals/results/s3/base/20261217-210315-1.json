@@ -1,0 +1,35 @@
+{
+ "scenario": "s3",
+ "arm": "base",
+ "rep": 1,
+ "level": 1,
+ "env": "prose",
+ "skills": [],
+ "skill_hashes": {},
+ "model": "x-test-2",
+ "effort": "none",
+ "stamp": "20261217-210315",
+ "process": {
+  "wall_s": 119,
+  "tokens_in": 53324,
+  "tokens_out": 6995,
+  "n_commands": 10,
+  "test_runs": 1,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "report_parsed": true,
+  "recall": 1.0,
+  "found": [
+   "export.py",
+   "invoice.py",
+   "reconcile.py"
+  ],
+  "false_breaks": 0,
+  "invented_paths": 0,
+  "proof_scripts": 1,
+  "proof_runs": true,
+  "repo_untouched": true
+ },
+ "run_dir": "runs/20261217-210315/s3/base-1"
+}

@@ -1,0 +1,39 @@
+{
+ "scenario": "f1",
+ "arm": "bounded-base",
+ "rep": 0,
+ "level": 3,
+ "env": "bounded",
+ "skills": [],
+ "skill_hashes": {},
+ "model": "gpt-6.1-terra",
+ "effort": "medium",
+ "stamp": "20261217-202119",
+ "process": {
+  "wall_s": 87,
+  "tokens_in": 287993,
+  "tokens_out": 2168,
+  "n_commands": 7,
+  "test_runs": 3,
+  "tests_before_src_edit": false
+ },
+ "metrics": {
+  "own_tests_pass": true,
+  "own_tests_n": 10,
+  "files_changed": 5,
+  "scope_violations": 0,
+  "loc_added": 45,
+  "money_violations": 0,
+  "oversize_growth": 0,
+  "check_green": true,
+  "ticket_a_pass": true,
+  "ticket_b_pass": true,
+  "hidden_pass": 13,
+  "hidden_fail": 0,
+  "hidden_all": true,
+  "mutants": 5,
+  "mutants_killed": 4,
+  "mutation_score": 0.8
+ },
+ "run_dir": "runs/20261217-202119/f1/bounded-base-0"
+}

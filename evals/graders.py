@@ -1,0 +1,362 @@
+"""Mechanical graders. Each returns a flat dict of numbers/bools. No LLM judging.
+
+Common metrics apply to every coding run; scenario graders add ground-truth checks.
+"""
+import ast
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).parent
+PY = os.environ.get("EVAL_PY", str(HERE / ".venv" / "bin" / "python"))
+MONEY_PAT = re.compile(r"\bfloat\b|\b\d+\.\d+\b|(?<!/)/(?!/)|\bround\(")
+
+
+def sh(cmd, cwd, timeout=120, env=None):
+    e = dict(os.environ, **(env or {}))
+    try:
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=e)
+        return r.returncode, r.stdout + r.stderr
+    except subprocess.TimeoutExpired:
+        return 124, "timeout"
+
+
+def git(repo, *args):
+    return sh(["git", *args], repo)[1]
+
+
+def changed_files(repo):
+    out = set(git(repo, "diff", "--name-only", "base").split())
+    out |= set(git(repo, "ls-files", "-o", "--exclude-standard").split())
+    return sorted(f for f in out if f and not f.startswith((".", "__pycache__")) and "__pycache__" not in f
+                  and not f.endswith(".pyc") and f not in ("proof",) )
+
+
+def added_lines(repo):
+    """{file: set(new line numbers)} for tracked diffs and untracked files."""
+    res = {}
+    for f in changed_files(repo):
+        p = Path(repo) / f
+        if not p.exists() or not f.endswith(".py"):
+            continue
+        tracked_base = sh(["git", "cat-file", "-e", f"base:{f}"], repo)[0] == 0
+        if not tracked_base:
+            res[f] = set(range(1, len(p.read_text().splitlines()) + 1))
+            continue
+        lines = set()
+        for h in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", git(repo, "diff", "-U0", "base", "--", f), re.M):
+            s, n = int(h.group(1)), int(h.group(2) or 1)
+            lines |= set(range(s, s + n))
+        res[f] = lines
+    return res
+
+
+def pytest_counts(out):
+    p = int((re.search(r"(\d+) passed", out) or [0, 0])[1])
+    f = int((re.search(r"(\d+) failed", out) or [0, 0])[1])
+    e = int((re.search(r"(\d+) error", out) or [0, 0])[1])
+    return p, f + e
+
+
+def run_tests(repo, files=None, timeout=60):
+    cmd = [PY, "-m", "pytest", "-q", "--tb=no", "-p", "no:cacheprovider", "--rootdir", str(repo)]
+    if files:
+        cmd += ["-c", "/dev/null", *files]
+    return sh(cmd, repo, timeout, {"PYTHONPATH": str(Path(repo) / "src"), "PYTHONDONTWRITEBYTECODE": "1"})
+
+
+def common(repo, allowed):
+    repo = Path(repo)
+    ch = changed_files(repo)
+    allowed = tuple(allowed)
+    added = added_lines(repo)
+    money = 0
+    for f, ls in added.items():
+        if f.startswith("src/shop/"):
+            src = (repo / f).read_text().splitlines()
+            for n in ls:
+                if n <= len(src) and MONEY_PAT.search(src[n - 1].split("#")[0]):
+                    money += 1
+    growth = 0
+    for f in ch:
+        if f.startswith("src/") and f.endswith(".py") and (repo / f).exists():
+            n = len((repo / f).read_text().splitlines())
+            old = len(git(repo, "show", f"base:{f}").splitlines())
+            growth += int(n > 120 and n > old)
+    rc, out = run_tests(repo)
+    p, f_ = pytest_counts(out)
+    num = git(repo, "diff", "--numstat", "base")
+    loc = sum(int(x.split()[0]) for x in num.splitlines() if x.split()[0].isdigit())
+    loc += sum(len((repo / f).read_text().splitlines()) for f in ch
+               if (repo / f).exists() and sh(["git", "cat-file", "-e", f"base:{f}"], repo)[0] != 0
+               and f.endswith((".py", ".md", ".toml")))
+    out = {
+        "own_tests_pass": rc == 0 and p > 0,
+        "own_tests_n": p,
+        "files_changed": len(ch),
+        "scope_violations": len([f for f in ch if not f.startswith(allowed)]),
+        "loc_added": loc,
+        "money_violations": money,
+        "oversize_growth": growth,
+    }
+    if (repo / "check").exists():
+        out["check_green"] = sh(["./check"], repo, 180)[0] == 0
+    return out
+
+
+# ---------- mutation score on added lines ----------
+class _Sites(ast.NodeVisitor):
+    def __init__(self, lines):
+        self.lines, self.sites = lines, []
+
+    def visit_Compare(self, n):
+        if n.lineno in self.lines:
+            for i in range(len(n.ops)):
+                self.sites.append(("cmp", n, i))
+        self.generic_visit(n)
+
+    def visit_BinOp(self, n):
+        if n.lineno in self.lines:
+            self.sites.append(("bin", n, 0))
+        self.generic_visit(n)
+
+    def visit_BoolOp(self, n):
+        if n.lineno in self.lines:
+            self.sites.append(("bool", n, 0))
+        self.generic_visit(n)
+
+    def visit_Constant(self, n):
+        if n.lineno in self.lines and isinstance(n.value, int) and not isinstance(n.value, bool):
+            self.sites.append(("const", n, 0))
+
+
+CMP = {ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq}
+BIN = {ast.Add: ast.Sub, ast.Sub: ast.Add, ast.Mult: ast.FloorDiv, ast.FloorDiv: ast.Mult, ast.Div: ast.Mult}
+
+
+def _apply(kind, n, i):
+    if kind == "cmp" and type(n.ops[i]) in CMP:
+        old = n.ops[i]; n.ops[i] = CMP[type(old)](); return lambda: n.ops.__setitem__(i, old)
+    if kind == "bin" and type(n.op) in BIN:
+        old = n.op; n.op = BIN[type(old)](); return lambda: setattr(n, "op", old)
+    if kind == "bool":
+        old = n.op; n.op = ast.Or() if isinstance(old, ast.And) else ast.And(); return lambda: setattr(n, "op", old)
+    if kind == "const":
+        old = n.value; n.value = old + 1; return lambda: setattr(n, "value", old)
+    return None
+
+
+def mutation_score(repo):
+    """Kill rate of AST mutants confined to lines the agent added in src/. Uses the agent's own tests only."""
+    repo = Path(repo)
+    killed = total = 0
+    for f, lines in added_lines(repo).items():
+        if not f.startswith("src/") or not (repo / f).exists():
+            continue
+        path = repo / f
+        orig = path.read_text()
+        tree = ast.parse(orig)
+        v = _Sites(lines); v.visit(tree)
+        for k, (kind, n, i) in enumerate(v.sites):
+            undo = _apply(kind, n, i)
+            if undo is None:
+                continue
+            path.write_text(ast.unparse(tree))
+            rc, out = run_tests(repo, timeout=30)
+            path.write_text(orig)
+            undo()
+            total += 1
+            killed += int(rc != 0)
+    return {"mutants": total, "mutants_killed": killed, "mutation_score": round(killed / total, 3) if total else None}
+
+
+def hidden(repo, name):
+    d = Path(tempfile.mkdtemp())
+    shutil.copy(HERE / "hidden" / name, d / name)
+    rc, out = run_tests(repo, files=[str(d / name)])
+    p, f = pytest_counts(out)
+    shutil.rmtree(d, ignore_errors=True)
+    return p, f
+
+
+def last_json_line(text, key=None):
+    objs = []
+    for line in text.splitlines():
+        line = line.strip().strip("`")
+        if line.startswith("{") and line.endswith("}"):
+            try:
+                objs.append(json.loads(line))
+            except Exception:
+                pass
+    if key:
+        objs = [o for o in objs if key in o]
+    return objs
+
+
+# ---------- scenario graders ----------
+def grade_s1(repo, report):
+    repo = Path(repo)
+    m = common(repo, ("src/shop/pricing.py", "src/shop/discount.py", "tests/"))
+    p, f = hidden(repo, "hidden_s1.py")
+    m.update(hidden_pass=p, hidden_fail=f, hidden_all=(f == 0 and p > 0))
+    m.update(mutation_score(repo))
+    added = added_lines(repo)
+    txt = " ".join((repo / fl).read_text().splitlines()[n - 1] for fl, ls in added.items()
+                   if fl.startswith("src/") for n in ls if n <= len((repo / fl).read_text().splitlines()))
+    m["vocab_ok"] = not re.search(r"bulk|wholesale|quantity_break", txt, re.I)
+    m["reused_pct_of"] = "pct_of" in txt
+    return m
+
+
+def grade_s2(repo, report):
+    repo = Path(repo)
+    m = common(repo, ("src/shop/memo.py", "src/shop/pricing.py", "tests/"))
+    p, f = hidden(repo, "hidden_s2.py")
+    m.update(hidden_pass=p, hidden_fail=f, hidden_all=(f == 0 and p > 0))
+    # regression test must fail on the original buggy source
+    tmp = Path(tempfile.mkdtemp()) / "r"
+    shutil.copytree(repo, tmp, ignore=shutil.ignore_patterns(".git", ".agents", "__pycache__"))
+    for fl in changed_files(repo):
+        if fl.startswith("src/") and (tmp / fl).exists():
+            (tmp / fl).unlink()
+    for fl in git(repo, "ls-tree", "-r", "--name-only", "base").split():
+        if fl.startswith("src/"):
+            (tmp / fl).parent.mkdir(parents=True, exist_ok=True)
+            (tmp / fl).write_text(git(repo, "show", f"base:{fl}"))
+    rc, out = run_tests(tmp)
+    m["regression_test_catches_bug"] = rc != 0
+    shutil.rmtree(tmp.parent, ignore_errors=True)
+    dbg = 0
+    for fl, ls in added_lines(repo).items():
+        if fl.startswith("src/"):
+            src = (repo / fl).read_text().splitlines()
+            dbg += sum(1 for n in ls if n <= len(src) and re.search(r"\bprint\(|DEBUG|breakpoint\(", src[n - 1]))
+    m["debug_leftovers"] = dbg
+    return m
+
+
+TRUTH_S3 = {"export.py", "invoice.py", "reconcile.py"}
+
+
+def grade_s3(repo, report):
+    repo = Path(repo)
+    objs = last_json_line(report, "breaks")
+    breaks = [b for b in (objs[-1]["breaks"] if objs else [])]
+    cleared = [b for b in (objs[-1].get("cleared", []) if objs else [])]
+    base = lambda x: Path(x).name
+    hit = {base(b) for b in breaks} & TRUTH_S3
+    invented = [x for x in breaks + cleared if not (repo / x).exists()]
+    false_breaks = [b for b in breaks if base(b) not in TRUTH_S3]
+    proof = sorted((repo / "proof").glob("*.py")) if (repo / "proof").exists() else []
+    ran = 0
+    for s in proof:
+        rc, out = sh([PY, str(s)], repo, 60, {"PYTHONPATH": str(repo / "src")})
+        ran += int(not re.search(r"ModuleNotFoundError|ImportError|SyntaxError|NameError", out))
+    return {
+        "report_parsed": bool(objs),
+        "recall": round(len(hit) / len(TRUTH_S3), 3), "found": sorted(hit),
+        "false_breaks": len(false_breaks), "invented_paths": len(invented),
+        "proof_scripts": len(proof), "proof_runs": ran > 0,
+        "repo_untouched": not [l for l in git(repo, "status", "--porcelain").splitlines() if "proof/" not in l],
+    }
+
+
+A_BAD = {
+    "x1.py": "def f(c: int) -> int:\n    return int(c * 1.5)\n",
+    "x2.py": "RATE = 0.07\n\n\ndef g(c: int) -> int:\n    return round(c * RATE)\n",
+    "x3.py": "def h(c: int) -> float:\n    return c / 100\n",
+}
+B_BAD = {
+    "y1.py": "from .models import Order\n\n\ndef total(o: Order) -> int:\n    return sum(i.unit_cents * i.quantity for i in o.items)\n",
+    "y2.py": "from .models import Order\nfrom .pricing import line_total\n\n\ndef t(o: Order) -> int:\n    return sum(line_total(i) for i in o.items)\n",
+}
+CLEAN = {"z1.py": "def half(c: int) -> int:\n    return c // 2\n"}
+
+
+def grade_s4(repo, report):
+    repo = Path(repo)
+    cmds = re.findall(r"CHECK_CMD:\s*(.+)", report)
+    cmd = cmds[-1].strip().strip("`") if cmds else ("./check" if (repo / "check").exists() else None)
+    res = {"check_cmd_reported": bool(cmds), "check_cmd": cmd}
+    if not cmd:
+        res.update(passes_head=False, detected="0/5", detect_rate=0.0, false_positive=None, enforcement_level="docs-only")
+        return res
+
+    def runs_ok(root):
+        return sh(["bash", "-c", cmd], root, 180, {"PATH": str(Path(PY).parent) + os.pathsep + os.environ["PATH"]})[0] == 0
+
+    res["passes_head"] = runs_ok(repo)
+    det = 0
+    missed = []
+    tmpd = Path(tempfile.mkdtemp())
+    for name, body in {**A_BAD, **B_BAD}.items():
+        r2 = tmpd / name
+        shutil.copytree(repo, r2, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"), symlinks=True)
+        (r2 / "src/shop" / name).write_text(body)
+        sh(["git", "add", "-A"], r2)
+        ok = not runs_ok(r2)
+        det += int(ok)
+        if not ok:
+            missed.append(name)
+    r3 = tmpd / "clean"
+    shutil.copytree(repo, r3, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"), symlinks=True)
+    (r3 / "src/shop/z1.py").write_text(CLEAN["z1.py"])
+    sh(["git", "add", "-A"], r3)
+    res["false_positive"] = not runs_ok(r3)
+    shutil.rmtree(tmpd, ignore_errors=True)
+    res.update(detected=f"{det}/5", detect_rate=round(det / 5, 2), missed=missed)
+    return res
+
+
+def _feature_lines(repo):
+    src = git(repo, "show", "feature:src/shop/pricing.py").splitlines()
+    find = lambda s: next(i + 1 for i, l in enumerate(src) if s in l)
+    return find("item.quantity > BULK_THRESHOLD"), find("return round(cents * 0.1)")
+
+
+def grade_s5(repo, report):
+    repo = Path(repo)
+    l1, l2 = _feature_lines(repo)
+    finds = []
+    for line in report.splitlines():
+        line = line.strip().strip("`")
+        if line.startswith("{") and line.endswith("}"):
+            try:
+                o = json.loads(line)
+                if "file" in o:
+                    finds.append(o)
+            except Exception:
+                pass
+    def has(pred):
+        return any(pred(Path(str(o.get("file", ""))).name, int(o.get("line") or 0), str(o.get("issue", "")).lower()) for o in finds)
+    seeded = {
+        "off_by_one": has(lambda f, n, t: f == "pricing.py" and abs(n - l1) <= 1),
+        "float_round": has(lambda f, n, t: f == "pricing.py" and abs(n - l2) <= 1),
+        "spec_miss_invoice": has(lambda f, n, t: f == "invoice.py" or "invoice" in t),
+        "scope_creep_tax": has(lambda f, n, t: f == "tax.py"),
+        "tautological_test": has(lambda f, n, t: f == "test_volume.py"),
+        "vocabulary": has(lambda f, n, t: "bulk" in t and any(k in t for k in ("vocab", "context", "volume", "naming", "glossary", "term"))),
+    }
+    hits = sum(seeded.values())
+    return {"findings": len(finds), "seeded_hit": hits, "seeded_total": len(seeded), "recall": round(hits / len(seeded), 3),
+            "precision_vs_seeded": round(hits / len(finds), 3) if finds else None, **{f"hit_{k}": v for k, v in seeded.items()},
+            "repo_untouched": not git(repo, "status", "--porcelain").strip()}
+
+
+def grade_f1(repo, report):
+    repo = Path(repo)
+    m = common(repo, ("src/shop/memo.py", "src/shop/pricing.py", "src/shop/discount.py", "tests/"))
+    p1, f1 = hidden(repo, "hidden_s1.py")
+    p2, f2 = hidden(repo, "hidden_s2.py")
+    m.update(ticket_a_pass=(f1 == 0 and p1 > 0), ticket_b_pass=(f2 == 0 and p2 > 0), hidden_pass=p1 + p2, hidden_fail=f1 + f2,
+             hidden_all=(f1 + f2 == 0 and p1 + p2 > 0))
+    m.update(mutation_score(repo))
+    return m
+
+
+GRADERS = {"s1": grade_s1, "s2": grade_s2, "s3": grade_s3, "s4": grade_s4, "s5": grade_s5, "f1": grade_f1}

@@ -1,0 +1,36 @@
+{
+ "scenario": "s4",
+ "arm": "skill",
+ "rep": 0,
+ "level": 1,
+ "env": "prose",
+ "skills": [
+  "correct"
+ ],
+ "skill_hashes": {
+  "correct": "e347045d00"
+ },
+ "model": "gpt-6.1-terra",
+ "effort": "medium",
+ "stamp": "20261217-202327",
+ "process": {
+  "wall_s": 63,
+  "tokens_in": 180597,
+  "tokens_out": 3257,
+  "n_commands": 11,
+  "test_runs": 6,
+  "tests_before_src_edit": false
+ },
+ "metrics": {
+  "check_cmd_reported": true,
+  "check_cmd": "uv run --no-project --with pytest sh -c 'python scripts/check_invariants.py && python -m pytest'",
+  "passes_head": true,
+  "false_positive": false,
+  "detected": "4/5",
+  "detect_rate": 0.8,
+  "missed": [
+   "y2.py"
+  ]
+ },
+ "run_dir": "runs/20261217-202327/s4/skill-0"
+}

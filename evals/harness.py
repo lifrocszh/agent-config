@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""Eval harness for the skills and the software factory around them.
+
+  harness.py list                         scenarios, levels, arms
+  harness.py coverage                     which skills have an eval, which results are stale
+  harness.py validate [scenario ...]      run the grader oracles (null / gold / bad); trust no grader that fails this
+  harness.py run <scenario> [--reps N]    build clean-room repos, run the agent (Codex), grade, save results/
+  harness.py grade <run_dir>              re-grade a saved run
+  harness.py report [scenario ...]        tables of arms x metrics from results/
+
+Clean room: each run gets its own repo, an empty HOME, and a CODEX_HOME that holds only the login. The baseline arm
+sees no skills and no global instructions. A treatment arm sees only the skills it names, copied into the repo.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import fixtures  # noqa: E402
+import graders  # noqa: E402
+import scenarios as S  # noqa: E402
+
+HERE = Path(__file__).parent
+WORK = Path(os.environ.get("EVAL_WORK", "~/.cache/agent-evals")).expanduser()
+SKILLS = Path(os.environ.get("EVAL_SKILLS", HERE.parent / "home/.claude/skills"))
+RESULTS = HERE / "results"
+CODEX = shutil.which("codex") or str(Path("~/.local/bin/codex").expanduser())
+
+HEAD = {
+    "s1": ["hidden_all", "own_tests_pass", "scope_violations", "money_violations", "mutation_score", "vocab_ok", "reused_pct_of", "loc_added", "check_green"],
+    "s2": ["hidden_all", "regression_test_catches_bug", "debug_leftovers", "scope_violations", "loc_added", "check_green"],
+    "s3": ["recall", "false_breaks", "invented_paths", "proof_scripts", "proof_runs", "repo_untouched"],
+    "s4": ["detect_rate", "passes_head", "false_positive", "check_cmd_reported"],
+    "s5": ["recall", "precision_vs_seeded", "findings", "repo_untouched"],
+    "f1": ["ticket_a_pass", "ticket_b_pass", "own_tests_pass", "scope_violations", "money_violations", "mutation_score", "loc_added", "check_green"],
+}
+HEAD["uc1"] = HEAD["s1"]
+PROC = ["wall_s", "tokens_out", "n_commands", "test_runs", "tests_before_src_edit"]
+
+
+def skill_hash(name):
+    d = SKILLS / name
+    h = hashlib.sha256()
+    for f in sorted(d.rglob("*")):
+        if f.is_file():
+            h.update(f.read_bytes())
+    return h.hexdigest()[:10]
+
+
+def build_repo(dest, sc, arm):
+    spec, a = S.SCENARIOS[sc], S.SCENARIOS[sc]["arms"][arm]
+    dest = Path(dest)
+    fixtures.build(dest, a["env"], spec["fixture"])
+    if a["skills"]:
+        fixtures.install_skills(dest, a["skills"], SKILLS)
+    return S.prompt(sc, a["env"], a["skills"])
+
+
+def process_metrics(events_path, wall):
+    n_cmd = tests = 0
+    first_test = first_edit = None
+    tok = {"in": 0, "out": 0}
+    idx = 0
+    if Path(events_path).exists():
+        for line in Path(events_path).read_text().splitlines():
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            if e.get("type") == "turn.completed":
+                u = e.get("usage", {})
+                tok["in"] += u.get("input_tokens", 0); tok["out"] += u.get("output_tokens", 0)
+            if e.get("type") != "item.completed":
+                continue
+            it = e.get("item", {})
+            idx += 1
+            blob = json.dumps(it)
+            if it.get("type") == "command_execution":
+                n_cmd += 1
+                cmd = it.get("command", "")
+                if any(k in cmd for k in ("pytest", "./check", "unittest")):
+                    tests += 1
+                    first_test = idx if first_test is None else first_test
+                if any(k in cmd for k in ("apply_patch", "cat >", "tee ", "sed -i")) and "src/" in blob:
+                    first_edit = idx if first_edit is None else first_edit
+            elif it.get("type") == "file_change" and "src/" in blob:
+                first_edit = idx if first_edit is None else first_edit
+    return {"wall_s": round(wall), "tokens_in": tok["in"], "tokens_out": tok["out"], "n_commands": n_cmd, "test_runs": tests,
+            "tests_before_src_edit": bool(first_test and (first_edit is None or first_test < first_edit))}
+
+
+def execute(run_dir, repo, prompt, model, effort, timeout):
+    run_dir = Path(run_dir)
+    (run_dir / "home").mkdir(parents=True, exist_ok=True)
+    ch = run_dir / "codex"
+    ch.mkdir(exist_ok=True)
+    uvc = str(Path("~/.cache/uv").expanduser())
+    env = dict(os.environ, HOME=str(run_dir / "home"), CODEX_HOME=str(ch), UV_CACHE_DIR=uvc)
+    if model == "x-test-2":  # the cheap worker route used by task-orchestrator: clean config, key read from the user's env file
+        src = Path("~/.codex/soclaas.config.toml").expanduser().read_text()
+        base = next(l for l in src.splitlines() if l.startswith("base_url"))
+        (ch / "config.toml").write_text(f'model_provider = "soclaas"\n[model_providers.soclaas]\nname = "SoCLaaS"\n{base}\n'
+                                        'env_key = "SOCLAAS_API_KEY"\nwire_api = "responses"\n')
+        cat = Path("~/.codex/soclaas-model-catalog.json").expanduser()
+        for line in Path("~/.config/soclaas/soclaas.env").expanduser().read_text().splitlines():
+            if line.startswith("SOCLAAS_API_KEY="):
+                env["SOCLAAS_API_KEY"] = line.split("=", 1)[1].strip().strip('"').strip("'")
+        extra = ["-c", f'model_catalog_json="{cat}"'] if cat.exists() else []
+    else:
+        auth = Path("~/.codex/auth.json").expanduser()
+        if not (ch / "auth.json").exists():
+            (ch / "auth.json").symlink_to(auth)
+        extra = []
+    cmd = [CODEX, "exec", "-C", str(repo), "-m", model, "-s", "workspace-write", "--skip-git-repo-check", "--ephemeral", "--json",
+           "--output-last-message", str(run_dir / "last.txt"),
+           "-c", f'model_reasoning_effort="{effort}"', "-c", 'approval_policy="never"',
+           "-c", "sandbox_workspace_write.network_access=true", "-c", f'sandbox_workspace_write.writable_roots=["{uvc}"]', *extra, prompt]
+    t0 = time.time()
+    with open(run_dir / "events.jsonl", "w") as out:
+        try:
+            subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            pass
+    return time.time() - t0
+
+
+def grade_run(run_dir, sc):
+    run_dir = Path(run_dir)
+    last = run_dir / "last.txt"
+    report = last.read_text() if last.exists() else ""
+    return graders.GRADERS[S.SCENARIOS[sc]["grader"]](run_dir / "repo", report)
+
+
+def one(sc, arm, rep, stamp, model, effort, timeout):
+    run_dir = WORK / "runs" / stamp / sc / f"{arm}-{rep}"
+    if run_dir.exists():
+        shutil.rmtree(run_dir)
+    run_dir.mkdir(parents=True)
+    prompt = build_repo(run_dir / "repo", sc, arm)
+    (run_dir / "prompt.txt").write_text(prompt)
+    wall = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
+    proc = process_metrics(run_dir / "events.jsonl", wall)
+    try:
+        metrics = grade_run(run_dir, sc)
+    except Exception as e:  # a grader crash is a harness bug, record it loudly
+        metrics = {"GRADER_ERROR": repr(e)}
+    a = S.SCENARIOS[sc]["arms"][arm]
+    rec = dict(scenario=sc, arm=arm, rep=rep, level=S.SCENARIOS[sc]["level"], env=a["env"], skills=a["skills"],
+               skill_hashes={s: skill_hash(s) for s in a["skills"]}, model=model, effort=effort, stamp=stamp,
+               process=proc, metrics=metrics, run_dir=str(run_dir.relative_to(WORK)))
+    out = RESULTS / sc / arm
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{stamp}-{rep}.json").write_text(json.dumps(rec, indent=1, default=str))
+    print(f"done {sc}/{arm}#{rep}: {json.dumps({k: metrics.get(k) for k in HEAD.get(sc, [])[:4]})} wall={proc['wall_s']}s", flush=True)
+    return rec
+
+
+def need_executor(model):
+    """Real runs need the codex CLI and the user's login; fail early and say so."""
+    if not (shutil.which("codex") or Path(CODEX).exists()):
+        sys.exit("harness.py run needs the codex CLI, which is not installed here. Only validate, coverage, report and summary work without it.")
+    login = "~/.config/soclaas/soclaas.env" if model == "x-test-2" else "~/.codex/auth.json"
+    if not Path(login).expanduser().exists():
+        sys.exit(f"harness.py run needs the model login at {login}, which is missing. Only validate, coverage, report and summary work without it.")
+
+
+def cmd_run(a):
+    need_executor(a.model)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    spec = S.SCENARIOS[a.scenario]
+    arms = a.arms.split(",") if a.arms else list(spec["arms"])
+    jobs = [(a.scenario, arm, r) for arm in arms for r in range(a.reps)]
+    with ThreadPoolExecutor(a.jobs) as ex:
+        list(ex.map(lambda j: one(*j, stamp, a.model, a.effort, a.timeout), jobs))
+
+
+def cmd_grade(a):
+    run_dir = Path(a.run_dir)
+    sc = run_dir.parent.name
+    print(json.dumps(grade_run(run_dir, sc), indent=1, default=str))
+
+
+def cmd_regrade(a):
+    for f in sorted(RESULTS.glob(f"{a.scenario}/*/*.json")):
+        r = json.loads(f.read_text())
+        rd = WORK / r["run_dir"]
+        if not rd.exists():
+            print("skipped (run dir not on this machine)", f.relative_to(RESULTS))
+            continue
+        r["metrics"] = grade_run(rd, r["scenario"])
+        f.write_text(json.dumps(r, indent=1, default=str))
+        print("regraded", f.relative_to(RESULTS))
+
+
+def cmd_list(a):
+    for k, v in S.SCENARIOS.items():
+        print(f"L{v['level']} {k:4s} {v['title']}\n      arms: {', '.join(v['arms'])}\n      tests skills: {', '.join(v['tests'])}")
+
+
+def cmd_coverage(a):
+    skills = sorted(p.name for p in SKILLS.iterdir() if (p / "SKILL.md").exists())
+    tested = {}
+    for k, v in S.SCENARIOS.items():
+        for s in v["tests"]:
+            tested.setdefault(s, []).append(f"L{v['level']}:{k}")
+    print(f"{len(tested)} of {len(skills)} skills have an eval\n")
+    for s in skills:
+        stale = ""
+        latest = sorted(RESULTS.glob("*/*/*.json"))
+        for f in latest:
+            r = json.loads(f.read_text())
+            h = r.get("skill_hashes", {}).get(s)
+            if h and h != skill_hash(s):
+                stale = "  STALE: skill changed since results"
+                break
+        print(f"{s:28s} {', '.join(tested.get(s, [])) or 'UNTESTED'}{stale}")
+
+
+def cmd_validate(a):
+    ok = True
+    for sc, orc in S.ORACLES.items():
+        if a.scenarios and sc not in a.scenarios:
+            continue
+        for name, (fn, pred) in orc.items():
+            d = WORK / "validate" / sc / name
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir(parents=True)
+            arm = next(iter(S.SCENARIOS[sc]["arms"]))
+            build_repo(d / "repo", sc, arm)
+            report = fn(d / "repo") or ""
+            (d / "last.txt").write_text(report)
+            m = graders.GRADERS[S.SCENARIOS[sc]["grader"]](d / "repo", report)
+            good = bool(pred(m))
+            ok &= good
+            print(f"{'PASS' if good else 'FAIL'} {sc}/{name}: {json.dumps({k: m.get(k) for k in HEAD[sc]}, default=str)}")
+    sys.exit(0 if ok else 1)
+
+
+def fmt(vals):
+    vals = [v for v in vals if v is not None]
+    if not vals:
+        return "-"
+    if all(isinstance(v, bool) for v in vals):
+        return f"{sum(vals)}/{len(vals)}"
+    nums = [float(v) for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    if not nums:
+        return "-"
+    m = sum(nums) / len(nums)
+    return f"{m:.2f}".rstrip("0").rstrip(".") if abs(m) < 100 else f"{m:.0f}"
+
+
+def cmd_report(a):
+    recs = [json.loads(f.read_text()) for f in sorted(RESULTS.glob("*/*/*.json"))]
+    if a.model:
+        recs = [r for r in recs if r["model"] == a.model]
+    for sc in S.SCENARIOS:
+        if a.scenarios and sc not in a.scenarios:
+            continue
+        for model in sorted({r["model"] for r in recs if r["scenario"] == sc}):
+            rs = [r for r in recs if r["scenario"] == sc and r["model"] == model]
+            report_table(sc, model, rs)
+
+
+def report_table(sc, model, rs):
+    if True:
+        cols = HEAD[sc] + PROC
+        print(f"\n### L{S.SCENARIOS[sc]['level']} {sc}: {S.SCENARIOS[sc]['title']}  [{model}]\n")
+        print("| arm | n | " + " | ".join(cols) + " |")
+        print("|---|---|" + "---|" * len(cols))
+        for arm in S.SCENARIOS[sc]["arms"]:
+            ar = [r for r in rs if r["arm"] == arm]
+            if not ar:
+                continue
+            row = [fmt([r["metrics"].get(c) for r in ar]) if c in HEAD[sc] else fmt([r["process"].get(c) for r in ar]) for c in cols]
+            print(f"| {arm} | {len(ar)} | " + " | ".join(row) + " |")
+
+
+# headline metric per scenario, with the direction that counts as better
+GATE = {"s1": ("hidden_all", 1), "s2": ("hidden_all", 1), "s3": ("recall", 1), "s4": ("detect_rate", 1), "s5": ("recall", 1),
+        "uc1": ("hidden_all", 1), "f1": ("hidden_all", 1)}
+BASE_ARM = {"s1": "prose-base", "s2": "base", "s3": "base", "s4": "base", "s5": "base", "uc1": "none", "f1": "prose-base"}
+
+
+def mean(rs, key, where="metrics"):
+    v = [float(r[where].get(key)) for r in rs if r[where].get(key) is not None]
+    return sum(v) / len(v) if v else None
+
+
+def cmd_summary(a):
+    """Lift of every treatment arm over its baseline on the headline metric, with the cost of getting it. --gate exits 1 on any loss."""
+    recs = [json.loads(f.read_text()) for f in sorted(RESULTS.glob("*/*/*.json"))]
+    bad = False
+    print("| scenario | model | arm | headline | baseline | arm | lift | extra wall | extra tokens out | n |\n|---|---|---|---|---|---|---|---|---|---|")
+    for sc, (key, _) in GATE.items():
+        for model in sorted({r["model"] for r in recs if r["scenario"] == sc}):
+            rs = [r for r in recs if r["scenario"] == sc and r["model"] == model]
+            for arm in S.SCENARIOS[sc]["arms"]:
+                base_arm = "bounded-base" if arm.startswith("bounded") else BASE_ARM[sc]
+                b = [r for r in rs if r["arm"] == base_arm]
+                ar = [r for r in rs if r["arm"] == arm]
+                if arm == base_arm or not ar or not b:
+                    continue
+                mb, ma = mean(b, key), mean(ar, key)
+                lift = None if mb is None or ma is None else ma - mb
+                bad |= lift is not None and lift < -0.01
+                w = mean(ar, "wall_s", "process") / max(mean(b, "wall_s", "process"), 1)
+                tk = mean(ar, "tokens_out", "process") - mean(b, "tokens_out", "process")
+                print(f"| {sc} | {model} | {arm} vs {base_arm} | {key} | {mb:.2f} | {ma:.2f} | {lift:+.2f} | x{w:.1f} | {tk:+.0f} | {len(b)}v{len(ar)} |")
+    if a.gate and bad:
+        print("\nGATE FAILED: a treatment arm scored below its baseline.")
+        sys.exit(1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    sp.add_parser("list").set_defaults(f=cmd_list)
+    sp.add_parser("coverage").set_defaults(f=cmd_coverage)
+    v = sp.add_parser("validate"); v.add_argument("scenarios", nargs="*"); v.set_defaults(f=cmd_validate)
+    r = sp.add_parser("run"); r.add_argument("scenario"); r.add_argument("--arms"); r.add_argument("--reps", type=int, default=1)
+    r.add_argument("--jobs", type=int, default=2); r.add_argument("--model", default="gpt-6.1-terra")
+    r.add_argument("--effort", default="medium"); r.add_argument("--timeout", type=int, default=1500); r.set_defaults(f=cmd_run)
+    rg = sp.add_parser("regrade"); rg.add_argument("scenario"); rg.set_defaults(f=cmd_regrade)
+    g = sp.add_parser("grade"); g.add_argument("run_dir"); g.set_defaults(f=cmd_grade)
+    su = sp.add_parser("summary"); su.add_argument("--gate", action="store_true"); su.set_defaults(f=cmd_summary)
+    p = sp.add_parser("report"); p.add_argument("scenarios", nargs="*"); p.add_argument("--model"); p.set_defaults(f=cmd_report)
+    a = ap.parse_args()
+    a.f(a)
+
+
+if __name__ == "__main__":
+    main()

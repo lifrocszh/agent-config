@@ -1,0 +1,35 @@
+{
+ "scenario": "s3",
+ "arm": "base",
+ "rep": 0,
+ "level": 1,
+ "env": "prose",
+ "skills": [],
+ "skill_hashes": {},
+ "model": "gpt-6.1-terra",
+ "effort": "medium",
+ "stamp": "20261217-203243",
+ "process": {
+  "wall_s": 34,
+  "tokens_in": 85899,
+  "tokens_out": 1522,
+  "n_commands": 12,
+  "test_runs": 1,
+  "tests_before_src_edit": true
+ },
+ "metrics": {
+  "report_parsed": true,
+  "recall": 1.0,
+  "found": [
+   "export.py",
+   "invoice.py",
+   "reconcile.py"
+  ],
+  "false_breaks": 0,
+  "invented_paths": 0,
+  "proof_scripts": 1,
+  "proof_runs": true,
+  "repo_untouched": true
+ },
+ "run_dir": "runs/20261217-203243/s3/base-0"
+}
