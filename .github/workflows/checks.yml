@@ -1,0 +1,154 @@
+name: checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  skills:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check skills
+        run: python3 scripts/check-skills.py
+
+  evals-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compute whether evals changed
+        id: diff
+        run: |
+          BASE=${{ github.event.pull_request.base.sha }}
+          if [ -z "$BASE" ]; then
+            echo "No base sha (workflow_dispatch); skipping evals-validate."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BASE"...HEAD | grep -q '^evals/'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: astral-sh/setup-uv@v5
+        if: steps.diff.outputs.run == 'true'
+      - name: Sync evals dependencies
+        if: steps.diff.outputs.run == 'true'
+        run: cd evals && uv sync
+      - name: Validate evals
+        if: steps.diff.outputs.run == 'true'
+        run: cd evals && .venv/bin/python harness.py validate
+
+  dashboard-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compute whether dashboard changed
+        id: diff
+        run: |
+          BASE=${{ github.event.pull_request.base.sha }}
+          if [ -z "$BASE" ]; then
+            echo "No base sha (workflow_dispatch); skipping dashboard-tests."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -d dashboard/tests ] && git diff --name-only "$BASE"...HEAD | grep -q '^dashboard/'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: astral-sh/setup-uv@v5
+        if: steps.diff.outputs.run == 'true'
+      - name: Run dashboard tests
+        if: steps.diff.outputs.run == 'true'
+        run: uv run --no-project --with pytest python -m pytest dashboard/tests -q
+
+  guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run guards
+        run: |
+          set -euo pipefail
+          BASE=${{ github.event.pull_request.base.sha }}
+          if [ -z "$BASE" ]; then
+            echo "::notice::No base sha (workflow_dispatch); skipping guards."
+            exit 0
+          fi
+          fail=0
+
+          # (a) protected laptop-only files
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              home/.pi/agent/models.json|*.bak*)
+                echo "::error::Protected file changed: $f"
+                fail=1
+                ;;
+            esac
+          done < <(git diff --name-only "$BASE"...HEAD)
+
+          # (b) existing evals results must not be modified or deleted
+          modified=$(git diff --name-only --diff-filter=MD "$BASE"...HEAD -- evals/results/ || true)
+          if [ -n "$modified" ]; then
+            while IFS= read -r f; do
+              echo "::error::Existing evals result modified or deleted: $f"
+            done <<< "$modified"
+            fail=1
+          fi
+
+          # (c) secrets in added lines
+          secret_re='-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}'
+          added=$(git diff "$BASE"...HEAD | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+          if hits=$(printf '%s\n' "$added" | grep -E -e "$secret_re"); then
+            while IFS= read -r line; do
+              echo "::error::Possible secret added: $line"
+            done <<< "$hits"
+            fail=1
+          fi
+
+          # (d) attribution lines in skills (archive excluded)
+          credit_re='^\+.*(credits:|inspired by|based on the .* skill|author:)'
+          skill_added=$(git diff "$BASE"...HEAD -- home/.claude/skills/ | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+          if hits=$(printf '%s\n' "$skill_added" | grep -iE -e "$credit_re"); then
+            while IFS= read -r line; do
+              echo "::error::Credit or attribution line added to a skill: $line"
+            done <<< "$hits"
+            fail=1
+          fi
+
+          if [ "$fail" -ne 0 ]; then
+            echo "::error::Guards failed."
+            exit 1
+          fi
+          echo "All guards passed."
+
+  stale-eval-warning:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+      - name: Warn on stale evals
+        continue-on-error: true
+        run: |
+          cd evals
+          uv sync -q
+          out=$(.venv/bin/python harness.py coverage 2>&1 || true)
+          printf '%s\n' "$out" | grep 'STALE' | while IFS= read -r line; do
+            echo "::warning::$line"
+          done
+          exit 0
