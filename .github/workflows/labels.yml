@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   issue-label:
-    if: github.event_name == 'issues'
+    # Only repo insiders may queue cloud work by choosing cloud-ok on a public repo.
+    if: github.event_name == 'issues' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
     runs-on: ubuntu-latest
     steps:
       - name: Label from the form dropdown
@@ -31,10 +32,13 @@ jobs:
             local-only*) label=local-only ;;
             *) echo "No dropdown answer found; nothing to label."; exit 0 ;;
           esac
+          other=local-only; [ "$label" = local-only ] && other=cloud-ok
+          gh api -X DELETE "repos/${{ github.repository }}/issues/$NUM/labels/$other" >/dev/null 2>&1 || true
           gh api -X POST "repos/${{ github.repository }}/issues/$NUM/labels" -f "labels[]=$label"
 
   pr-label:
-    if: github.event_name == 'pull_request'
+    # A fork PR gets a read-only token; skip it instead of failing.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Copy issue labels to the PR, and mark stacked PRs

@@ -97,10 +97,10 @@ jobs:
                 fail=1
                 ;;
             esac
-          done < <(git diff --name-only "$BASE"...HEAD)
+          done < <(git diff --name-only --no-renames "$BASE"...HEAD)
 
           # (b) existing evals results must not be modified or deleted
-          modified=$(git diff --name-only --diff-filter=MD "$BASE"...HEAD -- evals/results/ || true)
+          modified=$(git diff --name-only --no-renames --diff-filter=MD "$BASE"...HEAD -- evals/results/ || true)
           if [ -n "$modified" ]; then
             while IFS= read -r f; do
               echo "::error::Existing evals result modified or deleted: $f"
@@ -108,15 +108,15 @@ jobs:
             fail=1
           fi
 
-          # (c) secrets in added lines
-          secret_re='-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}'
-          added=$(git diff "$BASE"...HEAD | grep -E '^\+' | grep -vE '^\+\+\+' || true)
-          if hits=$(printf '%s\n' "$added" | grep -E -e "$secret_re"); then
-            while IFS= read -r line; do
-              echo "::error::Possible secret added: $line"
-            done <<< "$hits"
-            fail=1
-          fi
+          # (c) secrets in added lines (report file names only, never the value: logs are public)
+          secret_re='-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}'
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            if git diff --no-renames "$BASE"...HEAD -- "$f" | grep -E '^\+' | grep -vE '^\+\+\+' | grep -qE -e "$secret_re"; then
+              echo "::error::Possible secret added in $f (value not shown)"
+              fail=1
+            fi
+          done < <(git diff --name-only --no-renames --diff-filter=AMR "$BASE"...HEAD)
 
           # (d) attribution lines in skills (archive excluded)
           credit_re='^\+.*(credits:|inspired by|based on the .* skill|author:)'
