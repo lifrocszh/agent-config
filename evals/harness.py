@@ -211,15 +211,16 @@ def cmd_coverage(a):
         for s in v["tests"]:
             tested.setdefault(s, []).append(f"L{v['level']}:{k}")
     print(f"{len(tested)} of {len(skills)} skills have an eval\n")
+    newest = {}  # skill -> (stamp, stored hash) of its most recent result
+    for f in sorted(RESULTS.glob("*/*/*.json")):
+        r = json.loads(f.read_text())
+        for name, h in (r.get("skill_hashes") or {}).items():
+            if name not in newest or r.get("stamp", "") >= newest[name][0]:
+                newest[name] = (r.get("stamp", ""), h)
     for s in skills:
         stale = ""
-        latest = sorted(RESULTS.glob("*/*/*.json"))
-        for f in latest:
-            r = json.loads(f.read_text())
-            h = r.get("skill_hashes", {}).get(s)
-            if h and h != skill_hash(s):
-                stale = "  STALE: skill changed since results"
-                break
+        if s in newest and newest[s][1] != skill_hash(s):
+            stale = "  STALE: skill changed since its newest result"
         print(f"{s:28s} {', '.join(tested.get(s, [])) or 'UNTESTED'}{stale}")
 
 
