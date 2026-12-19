@@ -31,7 +31,7 @@ Each run gets a fresh repo, an empty `HOME`, and a `CODEX_HOME` that holds only 
 
 ## Trust the grader first
 
-`harness.py validate` builds each scenario and runs three oracles through its grader: a null run (nothing done), a gold run (a correct solution), and a bad run (plausible but wrong). Every grader must pass all three before its numbers mean anything. Run it after any change to a fixture or grader. `harness.py run` runs it for the scenario first and refuses to start if any oracle fails.
+`harness.py validate` builds each scenario and runs three oracles through its grader: a null run (nothing done), a gold run (a correct solution), and a bad run (plausible but wrong). Every grader must pass all three before its numbers mean anything. Run it after any change to a fixture or grader. `harness.py run` runs it for the scenario first and refuses to start if any oracle fails or the scenario name is unknown. A scenario with no oracles (for example `uc1`) starts with a warning, because nothing can be validated.
 
 ## Commands
 

@@ -227,6 +227,12 @@ def cmd_coverage(a):
 
 def validate_scenarios(scenarios):
     ok = True
+    for sc in scenarios or []:
+        if sc not in S.SCENARIOS:
+            print(f"FAIL {sc}: unknown scenario")
+            ok = False
+        elif sc not in S.ORACLES:
+            print(f"WARN {sc}: no oracles, so its grader is not validated")
     for sc, orc in S.ORACLES.items():
         if scenarios and sc not in scenarios:
             continue
