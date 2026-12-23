@@ -9,6 +9,7 @@ Personal, cross-workstation configuration source for Codex, Pi, shared skills, t
 - `home/.pi/agent/` contains Pi's settings profiles and model catalog.
 - `home/.codex/config.toml` records portable Codex defaults. `config.wsl.toml` records this WSL host's complete Codex config, including local project paths and MCP command.
 - `home/.tmux.conf` is the shared tmux config. Clipboard command switches between `pbcopy` on macOS and `clip.exe` when `WSL_DISTRO_NAME` is set.
+- `dashboard/` is a local skills monitor: `python3 dashboard/server.py` (see its README).
 - `tools.toml` is a human-maintained inventory only. It installs, upgrades, and removes nothing. WSL entries await inventory.
 
 ## Link the shared files
