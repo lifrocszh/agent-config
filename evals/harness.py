@@ -172,6 +172,8 @@ def need_executor(model):
 
 
 def cmd_run(a):
+    if not validate_scenarios([a.scenario]):  # a number from an unvalidated grader means nothing
+        sys.exit("grader validation failed for " + a.scenario + "; fix it before running")
     need_executor(a.model)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     spec = S.SCENARIOS[a.scenario]
@@ -223,10 +225,16 @@ def cmd_coverage(a):
         print(f"{s:28s} {', '.join(tested.get(s, [])) or 'UNTESTED'}{stale}")
 
 
-def cmd_validate(a):
+def validate_scenarios(scenarios):
     ok = True
+    for sc in scenarios or []:
+        if sc not in S.SCENARIOS:
+            print(f"FAIL {sc}: unknown scenario")
+            ok = False
+        elif sc not in S.ORACLES:
+            print(f"WARN {sc}: no oracles, so its grader is not validated")
     for sc, orc in S.ORACLES.items():
-        if a.scenarios and sc not in a.scenarios:
+        if scenarios and sc not in scenarios:
             continue
         for name, (fn, pred) in orc.items():
             d = WORK / "validate" / sc / name
@@ -241,7 +249,11 @@ def cmd_validate(a):
             good = bool(pred(m))
             ok &= good
             print(f"{'PASS' if good else 'FAIL'} {sc}/{name}: {json.dumps({k: m.get(k) for k in HEAD[sc]}, default=str)}")
-    sys.exit(0 if ok else 1)
+    return ok
+
+
+def cmd_validate(a):
+    sys.exit(0 if validate_scenarios(a.scenarios) else 1)
 
 
 def fmt(vals):
