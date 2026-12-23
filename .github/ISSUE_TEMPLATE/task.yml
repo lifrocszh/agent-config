@@ -1,0 +1,45 @@
+name: Task
+description: A unit of work that a cloud or laptop Claude Code session can pick up
+labels: []
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What to build
+      description: Describe the change in a few sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: 'Each criterion must be an exact command with its expected result, or a named test, as a - [ ] checkbox list.'
+    validations:
+      required: true
+  - type: input
+    id: scope
+    attributes:
+      label: Scope
+      description: 'The modules or skills this may touch. Domain names, not file paths.'
+      placeholder: e.g. evals harness, research skill
+    validations:
+      required: true
+  - type: textarea
+    id: blocked_by
+    attributes:
+      label: Blocked by
+      description: 'List issue numbers, or write "None (can start immediately)".'
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where can this be finished?
+      options:
+        - 'cloud-ok (a cloud Claude Code session can finish it)'
+        - 'local-only (needs the laptop: model logins, other repos, symlinks)'
+    validations:
+      required: true
+  - type: textarea
+    id: parent
+    attributes:
+      label: Parent
+      description: 'Epic issue number, if any. Example: 1'

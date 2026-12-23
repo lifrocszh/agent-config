@@ -40,4 +40,5 @@ The Mac inventory reflects current top-level Homebrew formulae. `rg` currently r
 - `x-test-2` is the SoCLaaS alias for the cheap worker route used by `task-orchestrator`. Keep it.
 - `home/.claude/skills-archive/` holds retired skills (kept in git, not loaded). `home/.claude/skills-study/` holds study-only skills; link them into `skills/` when wanted.
 - `home/.claude/skills/rex/` is a stub the Rex CLI writes on the laptop. It is git-ignored, not committed, so it never shows as untracked.
+- `.github/` holds the PR checks (`checks.yml`: skill lint and dangling references, `validate` when `evals/` changes, dashboard tests, guards, a stale-eval warning), `labels.yml` (copies `cloud-ok`/`local-only` onto issues and PRs, marks stacked PRs), an issue form and a PR template. `scripts/check-skills.py` is the skill lint and runs locally too: `python3 scripts/check-skills.py`.
 - `agent-setup-review` is the periodic review skill: scan, report, user verdicts, then prune chats older than 2 months. Run it by hand.

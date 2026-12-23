@@ -1,0 +1,62 @@
+name: labels
+
+# Issue forms cannot set a label from a dropdown, and agent-opened PRs carry none.
+# This copies the choice onto the issue, then the issue's labels onto the PR.
+
+on:
+  issues:
+    types: [opened, edited]
+  pull_request:
+    types: [opened, edited, reopened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  issue-label:
+    # Only repo insiders may queue cloud work by choosing cloud-ok on a public repo.
+    if: github.event_name == 'issues' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label from the form dropdown
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BODY: ${{ github.event.issue.body }}
+          NUM: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          answer=$(printf '%s\n' "$BODY" | awk '/^### Where can this be finished\?/{f=1;next} /^###/{f=0} f&&NF{print;exit}')
+          case "$answer" in
+            cloud-ok*)   label=cloud-ok ;;
+            local-only*) label=local-only ;;
+            *) echo "No dropdown answer found; nothing to label."; exit 0 ;;
+          esac
+          other=local-only; [ "$label" = local-only ] && other=cloud-ok
+          gh api -X DELETE "repos/${{ github.repository }}/issues/$NUM/labels/$other" >/dev/null 2>&1 || true
+          gh api -X POST "repos/${{ github.repository }}/issues/$NUM/labels" -f "labels[]=$label"
+
+  pr-label:
+    # A fork PR gets a read-only token; skip it instead of failing.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy issue labels to the PR, and mark stacked PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BODY: ${{ github.event.pull_request.body }}
+          NUM: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          labels=()
+          issue=$(printf '%s\n' "$BODY" | grep -ioE '(closes|fixes|resolves) #[0-9]+' | head -1 | grep -oE '[0-9]+' || true)
+          if [ -n "$issue" ]; then
+            while IFS= read -r l; do [ -n "$l" ] && labels+=("$l"); done < <(
+              gh api "repos/${{ github.repository }}/issues/$issue" --jq '.labels[].name' | grep -E '^(cloud-ok|local-only|skill|evals|dashboard)$' || true)
+          fi
+          [ "$BASE" != "$DEFAULT" ] && labels+=(stacked)
+          [ "${#labels[@]}" -eq 0 ] && { echo "Nothing to add."; exit 0; }
+          args=(); for l in "${labels[@]}"; do args+=(-f "labels[]=$l"); done
+          gh api -X POST "repos/${{ github.repository }}/issues/$NUM/labels" "${args[@]}"
