@@ -1,0 +1,59 @@
+name: needs-laptop-run
+
+# Marks a PR that edits a skill with an eval. Evals only run on the owner's laptop
+# (`harness.py run`), so the label shows which skill edits are still unproven.
+# It stays on after merge; the owner removes it once the laptop run is done.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write # creating a repository label
+
+concurrency:
+  group: needs-laptop-run-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    # A fork PR gets a read-only token; skip it instead of failing.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      # The default branch, never the PR head: this job holds a write token.
+      # The PR's changed files come from the API as plain text.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Add or remove the label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUM: ${{ github.event.pull_request.number }}
+          LABEL: needs-laptop-run
+        run: |
+          set -euo pipefail
+          if [ ! -f scripts/needs-laptop-run.py ]; then
+            echo "::notice::scripts/needs-laptop-run.py is not on the default branch yet; skipping."
+            exit 0
+          fi
+          # Both sides of a rename, to match `git diff --no-renames`.
+          files=$(gh api --paginate "repos/$REPO/pulls/$NUM/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
+          skills=$(printf '%s\n' "$files" | python3 scripts/needs-laptop-run.py)
+          if [ -n "$skills" ]; then
+            echo "Edits eval-covered skills:"; printf '%s\n' "$skills"
+            gh api "repos/$REPO/labels/$LABEL" >/dev/null 2>&1 ||
+              gh api -X POST "repos/$REPO/labels" -f name="$LABEL" -f color=d93f0b \
+                -f description="Edits a skill with an eval; unproven until harness.py run on the laptop" >/dev/null
+            gh api -X POST "repos/$REPO/issues/$NUM/labels" -f "labels[]=$LABEL" >/dev/null
+          else
+            echo "No eval-covered skill edited."
+            current=$(gh api --paginate "repos/$REPO/issues/$NUM/labels" --jq '.[].name')
+            if printf '%s\n' "$current" | grep -qxF "$LABEL"; then
+              gh api -X DELETE "repos/$REPO/issues/$NUM/labels/$LABEL" >/dev/null
+            fi
+          fi
