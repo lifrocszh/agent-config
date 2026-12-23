@@ -14,6 +14,10 @@ The issue tracker should have been provided to you. If `docs/agents/issue-tracke
 
 ## Process
 
+### 0. Run the check command
+
+Before anything else, run the command recorded in `docs/agents/check.md` (also named in the `## Agent skills` block of `AGENTS.md`), exactly as written, on the code under review. If it is red, stop here: report the failing output and do not spawn any sub-agent. A review of code that fails its own check wastes both axes. If `docs/agents/check.md` is missing, say so, tell the user to run `/setup-matt-pocock-skills`, and continue.
+
 ### 1. Pin the fixed point
 
 Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.

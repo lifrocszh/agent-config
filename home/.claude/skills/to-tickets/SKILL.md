@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
 
-The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+The issue tracker should have been provided to you (`docs/agents/issue-tracker.md`). If not, tell the user to run `/setup-matt-pocock-skills`.
 
 ## Process
 
@@ -46,6 +46,8 @@ Present the proposed breakdown as a numbered list. For each ticket, show:
 - **Title**: short descriptive name
 - **Blocked by**: which other tickets (if any) must complete first
 - **What it delivers**: the end-to-end behaviour this ticket makes work
+- **Acceptance**: at least one criterion written as a command or a named test at the agreed seam
+- **Scope**: the modules or seams it may touch
 
 Ask the user:
 
@@ -55,12 +57,17 @@ Ask the user:
 
 Iterate until the user approves the breakdown.
 
+Every ticket needs both of these before it is published:
+
+- **Runnable acceptance.** At least one acceptance criterion is a command to run (with its expected result) or the name of a test at the agreed seam. "Works correctly" is not a criterion. If the spec names no seam, ask which one before drafting.
+- **A Scope line.** It names the modules or seams the ticket may touch, in the project's domain names, not file paths. A worker that has to edit outside it stops and reports instead. This is what the scope check in `implement` and `task-orchestrator` compares against.
+
 ### 5. Publish the tickets to the configured tracker
 
 Publish the approved tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
 
 - **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below: one ticket per file, never a single combined file.
-- **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking / sub-issue relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues. Apply the `ready-for-agent` triage label unless instructed otherwise; the tickets are agent-grabbable by construction.
+- **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking / sub-issue relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues. Apply the `ready-for-agent` label unless instructed otherwise; the tickets are agent-grabbable by construction.
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 
@@ -74,9 +81,11 @@ Do NOT close or modify any parent issue.
 
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
 
+**Scope:** the modules or seams this ticket may touch (domain names, not file paths).
+
 **Status:** ready-for-agent
 
-- [ ] Acceptance criterion 1
+- [ ] Acceptance criterion 1: a command with its expected result, or a named test at the agreed seam
 - [ ] Acceptance criterion 2
 
 </local-ticket-template>
@@ -91,9 +100,13 @@ A reference to the parent issue on the tracker (if the source was an existing is
 
 The end-to-end behaviour this ticket makes work, from the user's perspective, not layer-by-layer implementation.
 
+## Scope
+
+The modules or seams this ticket may touch (domain names, not file paths).
+
 ## Acceptance criteria
 
-- [ ] Criterion 1
+- [ ] Criterion 1: a command with its expected result, or a named test at the agreed seam
 - [ ] Criterion 2
 
 ## Blocked by

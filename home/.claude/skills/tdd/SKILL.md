@@ -42,6 +42,12 @@ Keep a test that catches the first edit and survives the second. Rewrite or dele
 
 Make the check a script, not a one-time look. Run the test red first and keep the command and its failing output as evidence. A check you have not seen fail is not yet a check.
 
+### Mutation tool, when the repo has one
+
+If the repo configures a mutation tool (`cargo-mutants`, `mutmut` or Stryker; look for its config file or a dependency entry), run it after the slice is green, scoped to the files or functions you changed, not the whole project. Use it instead of the two manual edits above.
+
+A surviving mutant on a line you added or changed means a test that proves nothing there. For each survivor, tighten the assertion or add the missing case at the agreed seam, rerun the tool on that scope, and stop when no mutant on your changed lines survives. If a survivor is equivalent (the mutant changes no observable behavior), say so in one line and leave it. If no mutation tool is configured, do not install one; keep the two manual edits.
+
 ## Rules of the loop
 
 - **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
