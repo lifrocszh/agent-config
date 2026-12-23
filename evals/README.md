@@ -31,7 +31,7 @@ Each run gets a fresh repo, an empty `HOME`, and a `CODEX_HOME` that holds only 
 
 ## Trust the grader first
 
-`harness.py validate` builds each scenario and runs three oracles through its grader: a null run (nothing done), a gold run (a correct solution), and a bad run (plausible but wrong). Every grader must pass all three before its numbers mean anything. Run it after any change to a fixture or grader.
+`harness.py validate` builds each scenario and runs three oracles through its grader: a null run (nothing done), a gold run (a correct solution), and a bad run (plausible but wrong). Every grader must pass all three before its numbers mean anything. Run it after any change to a fixture or grader. `harness.py run` runs it for the scenario first and refuses to start if any oracle fails or the scenario name is unknown. A scenario with no oracles (for example `uc1`) starts with a warning, because nothing can be validated.
 
 ## Commands
 
@@ -55,6 +55,19 @@ uv sync   # once; also runs on its own at the start of a cloud session
 4. Add null, gold and bad oracles and run `validate`.
 5. Run baseline against treatment with at least 3 repetitions each.
 
+## Limits
+
+What the first pilot (recorded in issue #1) does and does not show:
+
+- Ceiling effect. The tasks are too easy: the baseline solves most of them, so a skill cannot show lift on correctness. The only outcome lift was in review (scope creep, vocabulary). Process lift is real: tests ran first.
+- Skills cost 1.3x to 3x wall time and more tokens for no measured correctness gain on these tasks.
+- n is 2 to 3 per arm, one task family, skills named in the prompt, and git is read-only in the sandbox, so commit and PR steps could not run. Treat gaps of one run as noise.
+- Three grader or fixture flaws were found and fixed during the pilot. That is why `validate` is the first step of every run.
+
+## Results in git
+
+`results/` is committed: one small JSON per run, about 100 files and 0.5 MB. It is the saved pilot data, so keep it for trend tracking and do not edit it by hand. `runs/` and `.venv/` stay local.
+
 ## Reading the results honestly
 
 - Runs are stochastic. With 3 repetitions per arm, a difference of one run is noise. Treat differences as real only when every treatment run beats every baseline run, or the gap is large and repeated.
@@ -70,5 +83,7 @@ scenarios.py    prompts, arms, which skills each scenario tests, oracles
 graders.py      mechanical graders and the mutation tester
 hidden/         held-out acceptance tests
 harness.py      CLI
-results/        one JSON per run (git-ignored)
+results/        one small JSON per run; tracked in git as the saved evidence and for trend tracking. Treat as read-only.
+runs/           per-run working repos (git-ignored)
+.venv/          created by `uv sync` (git-ignored)
 ```
