@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CI check for skill files under home/.claude/skills.
+"""CI check for skill files under home/.claude/skills and .claude/skills.
 
 Checks each SKILL.md frontmatter (delimiters, name, description, quoting,
 name matches folder) and flags backticked references to removed skills.
@@ -10,6 +10,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SKILLS = REPO / "home" / ".claude" / "skills"
+PROJECT_SKILLS = REPO / ".claude" / "skills"
 ARCHIVED = ["unslop", "how", "why", "triage", "wayfinder",
             "grill-with-docs", "improve-codebase-architecture"]
 REMOVED_RE = re.compile(r"`(" + "|".join(ARCHIVED) + r")`")
@@ -67,6 +68,7 @@ def main():
     files = sorted(p for p in SKILLS.rglob("SKILL.md")
                    if "synced" not in p.relative_to(SKILLS).parts)
     existing = {p.parent.name for p in files}
+    files += sorted(PROJECT_SKILLS.glob("*/SKILL.md"))
     problems = []
     for path in files:
         rel = path.relative_to(REPO).as_posix()
