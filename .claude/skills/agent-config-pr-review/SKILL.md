@@ -20,12 +20,12 @@ git worktree add ../pr-<N> pr-<N>        # check out there, not in the working t
 Find the issue from `Closes #<n>` in the body, then `gh api repos/lifrocszh/agent-config/issues/<n> --jq '{labels:[.labels[].name],body}'`. No `Closes` line is a finding, unless the body says there is no issue to close; then review against the purpose the body states.
 
 CI already runs on every PR (`.github/workflows/checks.yml`: `skills`, `evals-validate`, `dashboard-tests`, `guards`, `stale-eval-warning`). Read it first and do not repeat what it proved:
-`gh api repos/lifrocszh/agent-config/commits/<head-sha>/check-runs --jq '.check_runs[]|"\(.name) \(.status) \(.conclusion)"'`
+`gh api repos/lifrocszh/agent-config/commits/<head-sha>/check-runs --jq '.check_runs[]|"\(.id) \(.name) \(.status) \(.conclusion)"'`
 A red check is a Must fix. A green job may have skipped its real step (`evals-validate` and `dashboard-tests` do when their folder is unchanged): confirm it ran with `gh api repos/lifrocszh/agent-config/actions/jobs/<check-run-id> --jq '.steps[]|"\(.name) \(.conclusion)"'`. A PR with no check runs (merge conflict, opened before the workflow, or a stale head) gets the checks in section 3 and 4 run by hand. A green `guards` job only advises until the repo requires it, and a PR can edit `checks.yml` itself, so read any diff to `.github/` as code, not as config.
 
 ## 2. Scope and order
 
-- Mergeable: `gh api repos/lifrocszh/agent-config/pulls/<N> --jq '"\(.mergeable) \(.mergeable_state)"'` (`null` means ask again). List the files of every other open PR; for one that shares a file, fetch it as above and run `git merge-tree --write-tree --name-only pr-<N> pr-<M>`. Exit 1 is a conflict: name the files and say which should merge first.
+- Mergeable: `gh api repos/lifrocszh/agent-config/pulls/<N> --jq '"\(.mergeable) \(.mergeable_state)"'` (`null` means ask again). List the files of every other open PR; for one that shares a file, fetch it as above and run `git merge-tree --write-tree --name-only pr-<N> pr-<M>`. A `CONFLICT` line is a conflict (exit 1 alone can also mean a ref was not fetched): name the files and say which should merge first.
 - Label `local-only` on the issue: a cloud PR for it is wrong; say so.
 - Compare the changed files with the issue's "What to build". Anything beyond it is scope creep; name the files.
 - Base is not `main`: the PR is stacked. Read the issue's "Blocked by", confirm the base PR exists and is the blocker, and state the merge order. A stacked PR whose body does not say so is a finding. After the base squash-merges, a stacked PR must be retargeted to `main` before it is merged (the head branch is not deleted automatically unless the repo setting is on).

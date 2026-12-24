@@ -6,22 +6,24 @@ name: needs-laptop-run
 
 on:
   pull_request:
-    # `edited` covers a base change, which can change the PR's file list. Title and body edits
-    # run it too: skipping them would let an edit cancel a real run (see concurrency).
+    # `edited` is here for a base change, which can change the PR's file list. The job skips title
+    # and body edits, so pasting a laptop result into the body does not bring back a removed label.
     types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
-  pull-requests: write # also enough to create the repository label
+  pull-requests: write
+  issues: write # GitHub's docs and its own labeler action disagree on whether creating a label needs this
 
 concurrency:
-  group: needs-laptop-run-${{ github.event.pull_request.number }}
+  # Text edits get their own group, so a skipped run cannot cancel a real one.
+  group: needs-laptop-run-${{ github.event.pull_request.number }}${{ github.event.action == 'edited' && !github.event.changes.base && '-text-edit' || '' }}
   cancel-in-progress: true
 
 jobs:
   label:
     # A fork PR gets a read-only token; skip it instead of failing.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
     steps:
       # The default branch, never the PR head: this job holds a write token.
