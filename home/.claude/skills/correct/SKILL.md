@@ -12,13 +12,13 @@ Assume every contributor is an agent that sees only the files it opened, copies 
 
 ## Step zero: bootstrap the check command
 
-A new check needs a place to run. Before looking for mistakes, make sure the repo has all three of these, and build whichever is missing:
+A new check needs a place to run. Before looking for mistakes, make sure the repo has all three of these, and build whichever is missing. When the operator invokes this skill, that is their yes to adding a wrapper script, a hook file and a CI job, so do not ask again as `/setup-matt-pocock-skills` does. It does not cover replacing an existing check command, hook or CI job, installing new tools, or turning the hook on in the operator's clone. Ask before any of those. If the operator already declined one of the three, leave it out and report the gap:
 
-1. **One check command.** Read it from `docs/agents/check.md`. If that file is missing or says "none yet", use the single command the repo already has. If it has only separate commands, or none, write one wrapper (for example `./check`) that runs them in order and stops at the first failure. Running this skill is the operator's yes to that wrapper. The command runs format, lint, types and tests together, works offline, finishes fast, and exits non-zero on any failure. If the repo lacks one of those, wire in what exists and report the gap.
+1. **One check command.** Read it from `docs/agents/check.md`. If that file is missing or says "none yet", use the single command the repo already has. If it has only separate commands, or none, write one wrapper (for example `./check`) that runs them in order and stops at the first failure. The command runs format, lint, types and tests together, works offline, finishes fast, and exits non-zero on any failure. If the repo has no formatter, linter, type checker or tests, wire in the ones it has and report the gap. If an existing check needs the network or is slow, leave it in its current CI job and report that too.
 2. **A hook that runs it.** Commit a pre-commit or pre-push hook that calls that command, and record how to enable it in the notes of `docs/agents/check.md`.
 3. **A CI job that runs it.** Call the same command, not a copy of its steps.
 
-Run the command and see it pass on the current HEAD. Then record the exact command in `docs/agents/check.md` and in the `### Check command` entry of the `## Agent skills` block, the same places `/setup-matt-pocock-skills` uses. Every check you add below runs from this command.
+Run the command on the current HEAD. If it fails, do not drop the failing step, loosen its config, or reformat the whole repo to get a pass. Fix small failures in their own commit. For larger ones, stop and show the operator the failures before going on. Then record the exact command in `docs/agents/check.md` and in the `### Check command` entry of the `## Agent skills` block, the same places `/setup-matt-pocock-skills` uses. Edit whichever of `CLAUDE.md` or `AGENTS.md` exists, `CLAUDE.md` first. If neither exists, ask which to create. Every check you add below runs from this command.
 
 ## Find the mistake classes
 
