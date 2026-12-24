@@ -26,6 +26,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import fixtures  # noqa: E402
 import graders  # noqa: E402
+import hard  # noqa: E402
+import hard_graders  # noqa: E402
 import scenarios as S  # noqa: E402
 
 HERE = Path(__file__).parent
@@ -44,6 +46,11 @@ HEAD = {
     "f1": ["ticket_a_pass", "ticket_b_pass", "own_tests_pass", "scope_violations", "money_violations", "mutation_score", "loc_added", "check_green"],
 }
 HEAD["uc1"] = HEAD["s1"]
+HEAD.update(hard.HEAD)
+graders.GRADERS.update(hard_graders.GRADERS)
+# worker name -> (model, effort). A scenario's "workers" are standing arms: `run` uses all of them unless told otherwise.
+# `summary` groups by model alone, so keep one effort per model.
+WORKERS = {"strong": ("gpt-6.1-terra", "medium"), "cheap": ("x-test-2", "none")}
 PROC = ["wall_s", "tokens_out", "n_commands", "test_runs", "tests_before_src_edit"]
 
 
@@ -59,7 +66,7 @@ def skill_hash(name):
 def build_repo(dest, sc, arm):
     spec, a = S.SCENARIOS[sc], S.SCENARIOS[sc]["arms"][arm]
     dest = Path(dest)
-    fixtures.build(dest, a["env"], spec["fixture"])
+    spec.get("build", fixtures.build)(dest, a["env"], spec["fixture"])
     if a["skills"]:
         fixtures.install_skills(dest, a["skills"], SKILLS)
     return S.prompt(sc, a["env"], a["skills"])
@@ -173,16 +180,32 @@ def need_executor(model):
         sys.exit(f"harness.py run needs the model login at {login}, which is missing. Only validate, coverage, report and summary work without it.")
 
 
+def pick_workers(a, spec):
+    """{name: (model, effort)}: --model/--effort name one worker, --workers a list, else the scenario's standing workers."""
+    if a.model or a.effort:
+        if a.workers:
+            sys.exit("use --workers or --model/--effort, not both")
+        model, effort = WORKERS["strong"]
+        return {"custom": (a.model or model, a.effort or effort)}
+    names = a.workers.split(",") if a.workers else spec.get("workers", ["strong"])
+    if unknown := [n for n in names if n not in WORKERS]:
+        sys.exit(f"unknown worker {', '.join(unknown)}; known: {', '.join(WORKERS)}")
+    return {n: WORKERS[n] for n in names}
+
+
 def cmd_run(a):
     if not validate_scenarios([a.scenario]):  # a number from an unvalidated grader means nothing
         sys.exit("grader validation failed for " + a.scenario + "; fix it before running")
-    need_executor(a.model)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
     spec = S.SCENARIOS[a.scenario]
+    workers = pick_workers(a, spec)
+    for model, _ in workers.values():
+        need_executor(model)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
     arms = a.arms.split(",") if a.arms else list(spec["arms"])
-    jobs = [(a.scenario, arm, r) for arm in arms for r in range(a.reps)]
+    jobs = [(a.scenario, arm, r, f"{stamp}-{name}" if len(workers) > 1 else stamp, model, effort, a.timeout)
+            for name, (model, effort) in workers.items() for arm in arms for r in range(a.reps)]
     with ThreadPoolExecutor(a.jobs) as ex:
-        list(ex.map(lambda j: one(*j, stamp, a.model, a.effort, a.timeout), jobs))
+        list(ex.map(lambda j: one(*j), jobs))
 
 
 def cmd_grade(a):
@@ -300,8 +323,8 @@ def report_table(sc, model, rs):
 
 # headline metric per scenario, with the direction that counts as better
 GATE = {"s1": ("hidden_all", 1), "s2": ("hidden_all", 1), "s3": ("recall", 1), "s4": ("detect_rate", 1), "s5": ("recall", 1),
-        "uc1": ("hidden_all", 1), "f1": ("hidden_all", 1)}
-BASE_ARM = {"s1": "prose-base", "s2": "base", "s3": "base", "s4": "base", "s5": "base", "uc1": "none", "f1": "prose-base"}
+        "uc1": ("hidden_all", 1), "f1": ("hidden_all", 1), **hard.GATE}
+BASE_ARM = {"s1": "prose-base", "s2": "base", "s3": "base", "s4": "base", "s5": "base", "uc1": "none", "f1": "prose-base", **hard.BASE_ARM}
 
 
 def mean(rs, key, where="metrics"):
@@ -356,8 +379,8 @@ def main():
     sp.add_parser("coverage").set_defaults(f=cmd_coverage)
     v = sp.add_parser("validate"); v.add_argument("scenarios", nargs="*"); v.set_defaults(f=cmd_validate)
     r = sp.add_parser("run"); r.add_argument("scenario"); r.add_argument("--arms"); r.add_argument("--reps", type=int, default=1)
-    r.add_argument("--jobs", type=int, default=2); r.add_argument("--model", default="gpt-6.1-terra")
-    r.add_argument("--effort", default="medium"); r.add_argument("--timeout", type=int, default=1500); r.set_defaults(f=cmd_run)
+    r.add_argument("--jobs", type=int, default=2); r.add_argument("--model"); r.add_argument("--workers", help="comma list of " + ", ".join(WORKERS))
+    r.add_argument("--effort"); r.add_argument("--timeout", type=int, default=1500); r.set_defaults(f=cmd_run)
     rg = sp.add_parser("regrade"); rg.add_argument("scenario"); rg.set_defaults(f=cmd_regrade)
     g = sp.add_parser("grade"); g.add_argument("run_dir"); g.set_defaults(f=cmd_grade)
     su = sp.add_parser("summary"); su.add_argument("--gate", action="store_true")
