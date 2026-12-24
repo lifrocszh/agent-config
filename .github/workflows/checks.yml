@@ -115,18 +115,24 @@ jobs:
 
           # (c) secrets in added lines (report file names only, never the value: logs are public)
           secret_re='-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}'
+          # No `grep -q` here: it stops at the first match, git dies of SIGPIPE on a large diff,
+          # and pipefail then turns the match into "no match".
           while IFS= read -r f; do
             [ -z "$f" ] && continue
-            if git diff --no-renames "$BASE"...HEAD -- "$f" | grep -E '^\+' | grep -vE '^\+\+\+' | grep -qE -e "$secret_re"; then
+            if git diff --no-renames "$BASE"...HEAD -- "$f" | grep -E '^\+' | grep -vE '^\+\+\+' | grep -E -e "$secret_re" >/dev/null; then
               echo "::error::Possible secret added in $f (value not shown)"
               fail=1
             fi
           done < <(git diff --name-only --no-renames --diff-filter=AMR "$BASE"...HEAD)
 
-          # (d) attribution lines in skills (archive excluded)
-          credit_re='^\+.*(credits:|inspired by|based on the .* skill|author:)'
-          skill_added=$(git diff "$BASE"...HEAD -- home/.claude/skills/ | grep -E '^\+' | grep -vE '^\+\+\+' || true)
-          if hits=$(printf '%s\n' "$skill_added" | grep -iE -e "$credit_re"); then
+          # (d) attribution lines in skills (archive excluded). A phrase quoted on its own, like
+          # "inspired by", is prose about crediting lines, so it only counts when unquoted.
+          # This catches slips, not evasion: `"Inspired by" Jane Doe` passes, so reviewers still look.
+          phrase='(credits:|inspired by|based on the .* skill|author:)'
+          quote="[\"'\`]"
+          credit_re="(?<!$quote)$phrase|$phrase(?!$quote)"
+          skill_added=$(git diff "$BASE"...HEAD -- home/.claude/skills/ .claude/skills/ | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+          if hits=$(printf '%s\n' "$skill_added" | grep -iP -e "$credit_re"); then
             while IFS= read -r line; do
               echo "::error::Credit or attribution line added to a skill: $line"
             done <<< "$hits"
