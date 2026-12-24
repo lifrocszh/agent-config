@@ -48,7 +48,8 @@ jobs:
       - name: Gate on skill losses
         if: steps.diff.outputs.run == 'true'
         shell: bash  # turns on pipefail, so the gate's exit code survives the pipe
-        run: cd evals && .venv/bin/python harness.py summary --gate | sed 's/^NOTE: /::warning::/'
+        run: |
+          cd evals && .venv/bin/python harness.py summary --gate | sed 's/^NOTE: /::warning::/'
 
   dashboard-tests:
     runs-on: ubuntu-latest
