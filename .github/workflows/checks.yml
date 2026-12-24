@@ -118,10 +118,13 @@ jobs:
             fi
           done < <(git diff --name-only --no-renames --diff-filter=AMR "$BASE"...HEAD)
 
-          # (d) attribution lines in skills (archive excluded)
-          credit_re='^\+.*(credits:|inspired by|based on the .* skill|author:)'
-          skill_added=$(git diff "$BASE"...HEAD -- home/.claude/skills/ | grep -E '^\+' | grep -vE '^\+\+\+' || true)
-          if hits=$(printf '%s\n' "$skill_added" | grep -iE -e "$credit_re"); then
+          # (d) attribution lines in skills (archive excluded). A phrase quoted on its own, like
+          # "inspired by", is prose about crediting lines, so it only counts when unquoted.
+          phrase='(credits:|inspired by|based on the .* skill|author:)'
+          quote="[\"'\`]"
+          credit_re="(?<!$quote)$phrase|$phrase(?!$quote)"
+          skill_added=$(git diff "$BASE"...HEAD -- home/.claude/skills/ .claude/skills/ | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+          if hits=$(printf '%s\n' "$skill_added" | grep -iP -e "$credit_re"); then
             while IFS= read -r line; do
               echo "::error::Credit or attribution line added to a skill: $line"
             done <<< "$hits"

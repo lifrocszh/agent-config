@@ -6,12 +6,13 @@ name: needs-laptop-run
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # `edited` covers a base change, which can change the PR's file list. Title and body edits
+    # run it too: skipping them would let an edit cancel a real run (see concurrency).
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write # creating a repository label
+  pull-requests: write # also enough to create the repository label
 
 concurrency:
   group: needs-laptop-run-${{ github.event.pull_request.number }}
@@ -46,9 +47,12 @@ jobs:
           skills=$(printf '%s\n' "$files" | python3 scripts/needs-laptop-run.py)
           if [ -n "$skills" ]; then
             echo "Edits eval-covered skills:"; printf '%s\n' "$skills"
-            gh api "repos/$REPO/labels/$LABEL" >/dev/null 2>&1 ||
+            label_exists() { gh api "repos/$REPO/labels/$LABEL" >/dev/null 2>&1; }
+            # The last check covers another PR's run creating the label first.
+            label_exists ||
               gh api -X POST "repos/$REPO/labels" -f name="$LABEL" -f color=d93f0b \
-                -f description="Edits a skill with an eval; unproven until harness.py run on the laptop" >/dev/null
+                -f description="Edits a skill with an eval; unproven until harness.py run on the laptop" >/dev/null ||
+              label_exists
             gh api -X POST "repos/$REPO/issues/$NUM/labels" -f "labels[]=$LABEL" >/dev/null
           else
             echo "No eval-covered skill edited."
