@@ -1,0 +1,9 @@
+{
+ "agent-setup-review": "Reads the private chat logs of every machine and stops for the user's verdict at each stage. A fixture would test the fixture.",
+ "caveman": "Changes only the style of a reply. Word counts are easy to grade, but whether the short version still reads well is a reader's call.",
+ "codebase-design": "A vocabulary for judging interfaces. Whether a design is deep is an opinion; checking for its terms would only check the skill's own words.",
+ "pr": "The result is a description that is fast to review. Code can check that the sections exist, not that they help the reviewer.",
+ "prototype": "The result is throwaway code that answers how something feels to a person. No test can hold that answer.",
+ "retro": "The result is a list of suggestions ranked by severity. Whether one is worth acting on is the user's call.",
+ "writing-for-agents": "A style guide for prose. The real test of the text is how an agent behaves after reading it, which the evals of the skills written with it measure."
+}

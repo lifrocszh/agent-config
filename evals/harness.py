@@ -27,12 +27,14 @@ sys.path.insert(0, str(Path(__file__).parent))
 import fixtures  # noqa: E402
 import graders  # noqa: E402
 import scenarios as S  # noqa: E402
+import simulated  # noqa: E402
 
 HERE = Path(__file__).parent
 WORK = Path(os.environ.get("EVAL_WORK", "~/.cache/agent-evals")).expanduser()
 SKILLS = Path(os.environ.get("EVAL_SKILLS", HERE.parent / "home/.claude/skills"))
 RESULTS = Path(os.environ.get("EVAL_RESULTS", HERE / "results"))
 GATE_BASELINE = HERE / "gate-baseline.json"
+EXCLUSIONS = HERE / "exclusions.json"
 CODEX = shutil.which("codex") or str(Path("~/.local/bin/codex").expanduser())
 
 HEAD = {
@@ -44,6 +46,7 @@ HEAD = {
     "f1": ["ticket_a_pass", "ticket_b_pass", "own_tests_pass", "scope_violations", "money_violations", "mutation_score", "loc_added", "check_green"],
 }
 HEAD["uc1"] = HEAD["s1"]
+HEAD.update({k: v["head"] for k, v in S.SCENARIOS.items() if "head" in v})
 PROC = ["wall_s", "tokens_out", "n_commands", "test_runs", "tests_before_src_edit"]
 
 
@@ -59,6 +62,8 @@ def skill_hash(name):
 def build_repo(dest, sc, arm):
     spec, a = S.SCENARIOS[sc], S.SCENARIOS[sc]["arms"][arm]
     dest = Path(dest)
+    if "make" in spec:
+        return spec["make"](dest, arm)
     fixtures.build(dest, a["env"], spec["fixture"])
     if a["skills"]:
         fixtures.install_skills(dest, a["skills"], SKILLS)
@@ -147,7 +152,8 @@ def one(sc, arm, rep, stamp, model, effort, timeout):
     run_dir.mkdir(parents=True)
     prompt = build_repo(run_dir / "repo", sc, arm)
     (run_dir / "prompt.txt").write_text(prompt)
-    wall = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
+    with simulated.serving(run_dir / "repo", S.SCENARIOS[sc].get("host")):
+        wall = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
     proc = process_metrics(run_dir / "events.jsonl", wall)
     try:
         metrics = grade_run(run_dir, sc)
@@ -210,14 +216,23 @@ def cmd_list(a):
 
 def cmd_coverage(a):
     skills = sorted(p.name for p in SKILLS.iterdir() if (p / "SKILL.md").exists())
-    tested = {}
+    excluded = json.loads(EXCLUSIONS.read_text())  # skill -> why no grader could tell good work from bad
+    tested, trigger = {}, {}
     for k, v in S.SCENARIOS.items():
+        if v.get("kind") == "trigger":  # shows that the description loads the skill, not that the skill helps
+            for arm, spec in v["arms"].items():
+                for s in spec["expect"]:
+                    trigger.setdefault(s, []).append(f"{k}/{arm}")
+            continue
         for s in v["tests"]:
             tested.setdefault(s, []).append(f"L{v['level']}:{k}")
-    print(f"{len(tested)} of {len(skills)} skills have an eval\n")
+    print(f"{len(tested)} of {len(skills)} skills have an eval, {len(excluded)} are excluded with a reason (exclusions.json), "
+          f"{len(set(skills) - set(tested) - set(excluded))} untested. trigger: the description is tested too.\n")
     newest = {}  # skill -> (stamp, stored hash) of its most recent result
     for f in sorted(RESULTS.glob("*/*/*.json")):
         r = json.loads(f.read_text())
+        if S.SCENARIOS.get(r["scenario"], {}).get("kind") == "trigger":
+            continue  # installs every skill, so it says nothing about how fresh a skill's own eval is
         for name, h in (r.get("skill_hashes") or {}).items():
             if name not in newest or r.get("stamp", "") >= newest[name][0]:
                 newest[name] = (r.get("stamp", ""), h)
@@ -225,7 +240,11 @@ def cmd_coverage(a):
         stale = ""
         if s in newest and newest[s][1] != skill_hash(s):
             stale = "  STALE: skill changed since its newest result"
-        print(f"{s:28s} {', '.join(tested.get(s, [])) or 'UNTESTED'}{stale}")
+        why = f"excluded: {excluded[s]}" if s in excluded else "UNTESTED"
+        print(f"{s:28s} {', '.join(tested.get(s, [])) or why}{'  trigger: ' + ', '.join(trigger[s]) if s in trigger else ''}{stale}")
+    wrong = sorted(s for s in excluded if s in tested or s not in skills)
+    if wrong:
+        sys.exit("exclusions.json lists skills that have an eval or do not exist: " + ", ".join(wrong))
 
 
 def validate_scenarios(scenarios):
@@ -300,8 +319,11 @@ def report_table(sc, model, rs):
 
 # headline metric per scenario, with the direction that counts as better
 GATE = {"s1": ("hidden_all", 1), "s2": ("hidden_all", 1), "s3": ("recall", 1), "s4": ("detect_rate", 1), "s5": ("recall", 1),
-        "uc1": ("hidden_all", 1), "f1": ("hidden_all", 1)}
-BASE_ARM = {"s1": "prose-base", "s2": "base", "s3": "base", "s4": "base", "s5": "base", "uc1": "none", "f1": "prose-base"}
+        "uc1": ("hidden_all", 1), "f1": ("hidden_all", 1),
+        "grill": ("decisions_agreed", 1), "spec": ("facts_testable", 1), "tickets": ("runnable_rate", 1), "orch": ("clean_result", 1),
+        "sync": ("sync_ok", 1), "draft": ("draft_ok", 1), "hand": ("facts", 1), "domain": ("checks_passed", 1)}  # trig has no base arm
+BASE_ARM = {"s1": "prose-base", "s2": "base", "s3": "base", "s4": "base", "s5": "base", "uc1": "none", "f1": "prose-base",
+            "grill": "base", "spec": "base", "tickets": "base", "orch": "base", "sync": "base", "draft": "base", "hand": "base", "domain": "base"}
 
 
 def mean(rs, key, where="metrics"):
