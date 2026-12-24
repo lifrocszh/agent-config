@@ -106,7 +106,7 @@ def process_metrics(events_path, wall):
 
 
 class CodexFailed(Exception):
-    """Codex stopped before the model did anything, so there is nothing to grade."""
+    """Codex failed and reported no output tokens. It counts tokens when a turn ends, so this includes a turn cut short."""
 
 
 def codex_error(run_dir, env):
@@ -234,7 +234,7 @@ def cmd_run(a):
     with ThreadPoolExecutor(a.jobs) as ex:
         list(ex.map(job, jobs))
     if failed:
-        sys.exit(f"{len(failed)} of {len(jobs)} runs failed before the model produced anything")
+        sys.exit(f"{len(failed)} of {len(jobs)} runs failed with no output tokens; no result saved for them")
 
 
 def cmd_grade(a):

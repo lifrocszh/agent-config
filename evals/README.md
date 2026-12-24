@@ -111,7 +111,7 @@ All runs use one worker, Luna: `run` defaults to `gpt-6-luna` at effort `xhigh`,
 .venv/bin/python harness.py run h1 --arms skill --reps 5 --jobs 4 --timeout 3600
 ```
 
-Run the baseline first: a baseline at 1.0 makes the skill arm pointless. A run that hits `--timeout` is graded on whatever it left behind, so check `wall_s` before reading a low score as a miss. If codex fails before the model produces anything (model rejected, login expired), `run` prints codex's error, saves no result and exits 1.
+Run the baseline first: a baseline at 1.0 makes the skill arm pointless. A run that hits `--timeout` is graded on whatever it left behind, so check `wall_s` before reading a low score as a miss. If codex fails with no output tokens (model rejected, login expired, usage limit in the middle of the turn), `run` prints codex's error, saves no result and exits 1.
 
 - The saved pilot results are from other models (gpt-6.1-terra and x-test-2) and are not comparable with Luna. `summary` and `report` show one block per model. They do not separate efforts, so do not run one model at two efforts into the same results folder.
 - Luna has no entry in `gate-baseline.json` yet. The loss accepted for `correct` on `s4` counts for terra only, so the same loss on Luna fails `summary --gate` until someone looks at it and accepts it.
