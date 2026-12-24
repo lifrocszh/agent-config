@@ -43,9 +43,25 @@ uv sync   # once; also runs on its own at the start of a cloud session
 .venv/bin/python harness.py run s1 --reps 3 --jobs 2   # needs the codex CLI and a model login: laptop only
 .venv/bin/python harness.py report
 .venv/bin/python harness.py coverage
+.venv/bin/python harness.py summary --gate   # exits 1 on a loss worse than gate-baseline.json
 ```
 
 `coverage` lists every skill with the eval that covers it, marks skills that have no eval, and flags results produced against an older version of a skill (each result stores a hash of the skill text).
+
+## Gate baseline
+
+`summary --gate` compares each treatment arm with its no-skill arm on the headline metric. `gate-baseline.json` lists the losses already known, as `scenario/arm/model: lift`. The gate fails when an arm that is not listed scores below its no-skill arm, or when a listed arm's lift drops more than 0.01 below the recorded value. Today it lists one loss: `correct` on `s4`, 0.80 against 1.00.
+
+The gate checks lift only. It does not notice a gain that shrinks but stays at or above zero, both arms dropping together, or results that are missing.
+
+Refresh the baseline only when you have looked at a loss and decided to accept it, or after a fix, so the old allowance goes away:
+
+```bash
+.venv/bin/python harness.py summary --update-baseline   # rewrites the whole file from results/
+git diff gate-baseline.json
+```
+
+Commit the diff on its own and say why. Never refresh just to turn the gate green. To check a different set of results, set `EVAL_RESULTS=/path/to/results`.
 
 ## Adding an eval for a skill
 
@@ -83,6 +99,7 @@ scenarios.py    prompts, arms, which skills each scenario tests, oracles
 graders.py      mechanical graders and the mutation tester
 hidden/         held-out acceptance tests
 harness.py      CLI
+gate-baseline.json  known losses that `summary --gate` accepts
 results/        one small JSON per run; tracked in git as the saved evidence and for trend tracking. Treat as read-only.
 runs/           per-run working repos (git-ignored)
 .venv/          created by `uv sync` (git-ignored)

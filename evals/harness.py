@@ -7,6 +7,7 @@
   harness.py run <scenario> [--reps N]    build clean-room repos, run the agent (Codex), grade, save results/
   harness.py grade <run_dir>              re-grade a saved run
   harness.py report [scenario ...]        tables of arms x metrics from results/
+  harness.py summary [--gate]             lift per arm; --gate exits 1 on a loss worse than gate-baseline.json
 
 Clean room: each run gets its own repo, an empty HOME, and a CODEX_HOME that holds only the login. The baseline arm
 sees no skills and no global instructions. A treatment arm sees only the skills it names, copied into the repo.
@@ -30,7 +31,8 @@ import scenarios as S  # noqa: E402
 HERE = Path(__file__).parent
 WORK = Path(os.environ.get("EVAL_WORK", "~/.cache/agent-evals")).expanduser()
 SKILLS = Path(os.environ.get("EVAL_SKILLS", HERE.parent / "home/.claude/skills"))
-RESULTS = HERE / "results"
+RESULTS = Path(os.environ.get("EVAL_RESULTS", HERE / "results"))
+GATE_BASELINE = HERE / "gate-baseline.json"
 CODEX = shutil.which("codex") or str(Path("~/.local/bin/codex").expanduser())
 
 HEAD = {
@@ -308,9 +310,15 @@ def mean(rs, key, where="metrics"):
 
 
 def cmd_summary(a):
-    """Lift of every treatment arm over its baseline on the headline metric, with the cost of getting it. --gate exits 1 on any loss."""
+    """Lift of every treatment arm over its baseline on the headline metric, with the cost of getting it.
+
+    --gate exits 1 on any loss not already recorded in gate-baseline.json, or worse than recorded there.
+    """
     recs = [json.loads(f.read_text()) for f in sorted(RESULTS.glob("*/*/*.json"))]
-    bad = False
+    if not recs:
+        sys.exit(f"no results in {RESULTS}")
+    known = json.loads(GATE_BASELINE.read_text()) if GATE_BASELINE.exists() else {}
+    losses, worse = {}, []
     print("| scenario | model | arm | headline | baseline | arm | lift | extra wall | extra tokens out | n |\n|---|---|---|---|---|---|---|---|---|---|")
     for sc, (key, _) in GATE.items():
         for model in sorted({r["model"] for r in recs if r["scenario"] == sc}):
@@ -323,13 +331,22 @@ def cmd_summary(a):
                     continue
                 mb, ma = mean(b, key), mean(ar, key)
                 lift = None if mb is None or ma is None else ma - mb
-                bad |= lift is not None and lift < -0.01
+                if lift is not None and lift < -0.01:
+                    name = f"{sc}/{arm}/{model}"
+                    losses[name] = round(lift, 4)
+                    if lift < known.get(name, 0) - 0.01:
+                        worse.append(f"{name}: lift {lift:+.2f}, baseline allows {known.get(name, 0):+.2f}")
                 w = mean(ar, "wall_s", "process") / max(mean(b, "wall_s", "process"), 1)
                 tk = mean(ar, "tokens_out", "process") - mean(b, "tokens_out", "process")
                 print(f"| {sc} | {model} | {arm} vs {base_arm} | {key} | {mb:.2f} | {ma:.2f} | {lift:+.2f} | x{w:.1f} | {tk:+.0f} | {len(b)}v{len(ar)} |")
-    if a.gate and bad:
-        print("\nGATE FAILED: a treatment arm scored below its baseline.")
+    if a.update_baseline:
+        GATE_BASELINE.write_text(json.dumps(losses, indent=1, sort_keys=True) + "\n")
+        print(f"\nwrote {len(losses)} known loss(es) to {GATE_BASELINE.name}")
+    elif a.gate and worse:
+        print("\nGATE FAILED: worse than gate-baseline.json.\n" + "\n".join(worse))
         sys.exit(1)
+    elif a.gate:
+        print(f"\nGATE PASSED: nothing worse than gate-baseline.json ({len(losses)} known loss(es)).")
 
 
 def main():
@@ -343,7 +360,8 @@ def main():
     r.add_argument("--effort", default="medium"); r.add_argument("--timeout", type=int, default=1500); r.set_defaults(f=cmd_run)
     rg = sp.add_parser("regrade"); rg.add_argument("scenario"); rg.set_defaults(f=cmd_regrade)
     g = sp.add_parser("grade"); g.add_argument("run_dir"); g.set_defaults(f=cmd_grade)
-    su = sp.add_parser("summary"); su.add_argument("--gate", action="store_true"); su.set_defaults(f=cmd_summary)
+    su = sp.add_parser("summary"); su.add_argument("--gate", action="store_true")
+    su.add_argument("--update-baseline", action="store_true"); su.set_defaults(f=cmd_summary)
     p = sp.add_parser("report"); p.add_argument("scenarios", nargs="*"); p.add_argument("--model"); p.set_defaults(f=cmd_report)
     a = ap.parse_args()
     a.f(a)

@@ -13,7 +13,7 @@ Read-only. Produce a draft review for the user to read and send. Do not comment 
 ```
 gh api repos/lifrocszh/agent-config/pulls/<N> --jq '{title,base:.base.ref,head:.head.ref,draft,body}'
 gh api repos/lifrocszh/agent-config/pulls/<N>/files --paginate --jq '.[]|"\(.status) \(.filename)"'
-git fetch -q origin pull/<N>/head:pr-<N>
+git fetch -q origin <base> && git fetch -q origin +pull/<N>/head:pr-<N>
 git worktree add ../pr-<N> pr-<N>        # check out there, not in the working tree
 ```
 
@@ -35,8 +35,8 @@ A red check is a Must fix. A PR with no check runs (opened before the workflow, 
 Run in the worktree, against the diff from the base. Always pass `--no-renames`, because a renamed protected file otherwise lists only its new path: `git diff --name-only --no-renames origin/<base>...HEAD`.
 
 - Touches `home/.pi/agent/models.json` or any `.bak-*`. They belong to the laptop.
-- Modifies or deletes a file under `evals/results/` (`git diff --no-renames --diff-filter=MD`). It is read-only evidence; new result files from a laptop run are fine.
-- Looks like a credential in added lines: `git diff origin/<base>...HEAD | grep -nE '^\+.*(api[_-]?key|secret|token|password|BEGIN [A-Z ]*PRIVATE|sk-[A-Za-z0-9_-]{20,}|github_pat_|ghp_)'`, then read each hit. In the draft, name the file only; never paste the value.
+- Modifies or deletes a file under `evals/results/` (`git diff --name-only --no-renames --diff-filter=MD origin/<base>...HEAD -- evals/results/`; it must print nothing). It is read-only evidence; new result files from a laptop run are fine.
+- Looks like a credential in added lines: `git diff --name-only --no-renames --diff-filter=d origin/<base>...HEAD | while IFS= read -r f; do git diff --no-renames origin/<base>...HEAD -- "$f" | grep -qiE '^\+.*(api[_-]?key|secret|token|password|BEGIN [A-Z ]*PRIVATE|sk-[A-Za-z0-9_-]{20,}|github_pat_|ghp_)' && echo "$f"; done`. It prints file names only, never values. Inspect each named file without printing the matched value, and expect false positives (this skill matches its own pattern). In the draft, name the file only.
 - Adds a crediting line to a skill (author, "inspired by", "based on", a `credits:` block) in added lines under `home/.claude/skills/`.
 - Uses `pip` where `uv` is meant (`grep -n 'pip install'` in added lines).
 
@@ -45,7 +45,7 @@ Run in the worktree, against the diff from the base. Always pass `--no-renames`,
 - Any `SKILL.md` changed or moved: `python3 scripts/check-skills.py` must print `ok: N skills checked`. It covers frontmatter (delimiters, `name` equals folder, `description`, unquoted `: `) and backticked references to removed skills. For a moved or archived skill, also grep for its own name in backticks across `home/.claude/skills`.
 - `evals/` changed (fixture, scenario, grader or harness): `cd evals && uv sync && .venv/bin/python harness.py validate` must exit 0 with every oracle (null, gold, bad) passing.
 - `dashboard/` changed: `uv run --no-project --with pytest python -m pytest dashboard/tests`.
-- A skill changed: `cd evals && .venv/bin/python harness.py coverage` shows whether it now reads STALE (judged against the skill's newest result). Stale results are expected after an edit; the PR should carry the `needs-laptop-run` label. They are re-run on the laptop; list the exact `harness.py run <scenario> --reps N` command for the user, never run it (and never `regrade`).
+- A skill changed: `cd evals && .venv/bin/python harness.py coverage` shows whether it now reads STALE (judged against the skill's newest result). Stale results are expected after an edit; the PR should carry the `needs-laptop-run` label once that automation is on `main` (until then a missing label is not a finding). They are re-run on the laptop; list the exact `harness.py run <scenario> --reps N` command for the user, never run it (and never `regrade`).
 - New folder, skill or script: README or `.claude/CLAUDE.md` still describes the repo correctly.
 
 Remove the worktree when done: `git worktree remove --force ../pr-<N>`.
