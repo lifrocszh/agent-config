@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -173,13 +174,17 @@ def grade_run(run_dir, sc):
     run_dir = Path(run_dir)
     last = run_dir / "last.txt"
     report = last.read_text() if last.exists() else ""
-    return graders.GRADERS[S.SCENARIOS[sc]["grader"]](run_dir / "repo", report)
+    # Graders write mutants into the repo, so grade a private copy. A leftover process must not cost the finished score.
+    with tempfile.TemporaryDirectory(prefix="grade-", dir=run_dir, ignore_cleanup_errors=True) as t:
+        for p in run_dir.iterdir():  # graders may also read files saved next to the repo
+            if p.name != "repo" and not p.name.startswith("grade-"):
+                (Path(t) / p.name).symlink_to(p.resolve())
+        repo = shutil.copytree(run_dir / "repo", Path(t) / "repo", symlinks=True)
+        return graders.GRADERS[S.SCENARIOS[sc]["grader"]](repo, report)
 
 
 def one(sc, arm, rep, stamp, model, effort, timeout):
     run_dir = WORK / "runs" / stamp / sc / f"{arm}-{rep}"
-    if run_dir.exists():
-        shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True)
     prompt = build_repo(run_dir / "repo", sc, arm)
     (run_dir / "prompt.txt").write_text(prompt)
@@ -213,7 +218,7 @@ def cmd_run(a):
     if not validate_scenarios([a.scenario]):  # a number from an unvalidated grader means nothing
         sys.exit("grader validation failed for " + a.scenario + "; fix it before running")
     need_executor(a.model)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"  # the pid keeps two runs started in the same second apart
     spec = S.SCENARIOS[a.scenario]
     arms = a.arms.split(",") if a.arms else list(spec["arms"])
     jobs = [(a.scenario, arm, r) for arm in arms for r in range(a.reps)]
@@ -276,6 +281,24 @@ def cmd_coverage(a):
 
 
 def validate_scenarios(scenarios):
+    """Run the oracles in a folder only this call uses. It is removed when all pass and kept, with its path printed, when not."""
+    (WORK / "validate").mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=WORK / "validate"))
+    ok = False
+    try:
+        ok = run_oracles(scenarios, work)
+    except subprocess.CalledProcessError as e:  # its own message leaves out why the command failed
+        print((e.stderr or b"").decode(errors="replace"), file=sys.stderr)
+        raise
+    finally:
+        if ok or not any(work.iterdir()):
+            shutil.rmtree(work)
+        else:
+            print(f"kept for inspection: {work}", flush=True)
+    return ok
+
+
+def run_oracles(scenarios, work):
     ok = True
     for sc in scenarios or []:
         if sc not in S.SCENARIOS:
@@ -287,15 +310,12 @@ def validate_scenarios(scenarios):
         if scenarios and sc not in scenarios:
             continue
         for name, (fn, pred) in orc.items():
-            d = WORK / "validate" / sc / name
-            if d.exists():
-                shutil.rmtree(d)
+            d = work / sc / name
             d.mkdir(parents=True)
             arm = next(iter(S.SCENARIOS[sc]["arms"]))
             build_repo(d / "repo", sc, arm)
-            report = fn(d / "repo") or ""
-            (d / "last.txt").write_text(report)
-            m = graders.GRADERS[S.SCENARIOS[sc]["grader"]](d / "repo", report)
+            (d / "last.txt").write_text(fn(d / "repo") or "")
+            m = grade_run(d, sc)  # the same path `run` and `regrade` use
             good = bool(pred(m))
             ok &= good
             print(f"{'PASS' if good else 'FAIL'} {sc}/{name}: {json.dumps({k: m.get(k) for k in HEAD[sc]}, default=str)}")
