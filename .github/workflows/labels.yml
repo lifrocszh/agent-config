@@ -7,17 +7,19 @@ on:
   issues:
     types: [opened, edited]
   pull_request:
-    types: [opened, edited, reopened]
+    # A base change sends `edited`, but GitHub starts no run while the PR has a merge conflict,
+    # which a retargeted stacked PR often has. The push that resolves it sends `synchronize`.
+    types: [opened, edited, reopened, synchronize]
 
-permissions:
-  issues: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   issue-label:
     # Only repo insiders may queue cloud work by choosing cloud-ok on a public repo.
     if: github.event_name == 'issues' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
     runs-on: ubuntu-latest
+    permissions:
+      issues: write
     steps:
       - name: Label from the form dropdown
         env:
@@ -40,8 +42,14 @@ jobs:
     # A fork PR gets a read-only token; skip it instead of failing.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions:
+      issues: read # the linked issue's labels
+      pull-requests: write
+    concurrency:
+      group: pr-label-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     steps:
-      - name: Copy issue labels to the PR, and mark stacked PRs
+      - name: Copy issue labels to the PR, and mark or unmark stacked PRs
         env:
           GH_TOKEN: ${{ github.token }}
           BODY: ${{ github.event.pull_request.body }}
@@ -56,7 +64,15 @@ jobs:
             while IFS= read -r l; do [ -n "$l" ] && labels+=("$l"); done < <(
               gh api "repos/${{ github.repository }}/issues/$issue" --jq '.labels[].name' | grep -E '^(cloud-ok|local-only|skill|evals|dashboard)$' || true)
           fi
-          [ "$BASE" != "$DEFAULT" ] && labels+=(stacked)
+          if [ "$BASE" != "$DEFAULT" ]; then
+            labels+=(stacked)
+          else
+            current=$(gh api --paginate "repos/${{ github.repository }}/issues/$NUM/labels" --jq '.[].name')
+            if printf '%s\n' "$current" | grep -qxF stacked; then
+              echo "Base is $DEFAULT; removing stacked."
+              gh api -X DELETE "repos/${{ github.repository }}/issues/$NUM/labels/stacked" >/dev/null
+            fi
+          fi
           [ "${#labels[@]}" -eq 0 ] && { echo "Nothing to add."; exit 0; }
           args=(); for l in "${labels[@]}"; do args+=(-f "labels[]=$l"); done
           gh api -X POST "repos/${{ github.repository }}/issues/$NUM/labels" "${args[@]}"

@@ -6,21 +6,24 @@ name: needs-laptop-run
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # `edited` is here for a base change, which can change the PR's file list. The job skips title
+    # and body edits, so pasting a laptop result into the body does not bring back a removed label.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
   pull-requests: write
-  issues: write # creating a repository label
+  issues: write # GitHub's docs and its own labeler action disagree on whether creating a label needs this
 
 concurrency:
-  group: needs-laptop-run-${{ github.event.pull_request.number }}
+  # Text edits get their own group, so a skipped run cannot cancel a real one.
+  group: needs-laptop-run-${{ github.event.pull_request.number }}${{ github.event.action == 'edited' && !github.event.changes.base && '-text-edit' || '' }}
   cancel-in-progress: true
 
 jobs:
   label:
     # A fork PR gets a read-only token; skip it instead of failing.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
     steps:
       # The default branch, never the PR head: this job holds a write token.
@@ -46,9 +49,12 @@ jobs:
           skills=$(printf '%s\n' "$files" | python3 scripts/needs-laptop-run.py)
           if [ -n "$skills" ]; then
             echo "Edits eval-covered skills:"; printf '%s\n' "$skills"
-            gh api "repos/$REPO/labels/$LABEL" >/dev/null 2>&1 ||
+            label_exists() { gh api "repos/$REPO/labels/$LABEL" >/dev/null 2>&1; }
+            # The last check covers another PR's run creating the label first.
+            label_exists ||
               gh api -X POST "repos/$REPO/labels" -f name="$LABEL" -f color=d93f0b \
-                -f description="Edits a skill with an eval; unproven until harness.py run on the laptop" >/dev/null
+                -f description="Edits a skill with an eval; unproven until harness.py run on the laptop" >/dev/null ||
+              label_exists
             gh api -X POST "repos/$REPO/issues/$NUM/labels" -f "labels[]=$LABEL" >/dev/null
           else
             echo "No eval-covered skill edited."
