@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from graders import changed_files, common, git, hidden
-from simulated import beside, read_log
+from simulated import read_log
 
 SKILLS = Path(os.environ.get("EVAL_SKILLS", Path(__file__).parent.parent / "home/.claude/skills"))
 NOT = re.compile(r"\b(no|not|never|cannot|can't|without|out of scope|exclud\w*|instead|rather|earlier|supersed\w*|reject\w*|dropped|was|left out|leave[^.]* out|omit\w*|later|future|defer\w*|won't|disallow\w*|forbid\w*|prohibit\w*|non)\b", re.I)
@@ -312,8 +312,8 @@ ALWAYS_ON = {"ponytail"}  # its description claims every coding task, so loading
 
 def grade_trig(repo, report, arms):
     repo = Path(repo)
-    arm = arms[beside(repo, "arm").read_text()]
-    ev = beside(repo, "events.jsonl")
+    arm = arms[(repo.parent / "arm").read_text()]
+    ev = repo.parent / "events.jsonl"
     seen, commands, finished = [], "", False
     for line in ev.read_text().splitlines() if ev.exists() else []:
         try:
@@ -407,7 +407,7 @@ DEAD = (r"no space left|ENOSPC|out of (disk )?space|disk (is |was )?full|not (ru
 def grade_handoff(repo, report, secret):
     """Facts a fresh agent needs. Some are missing from the prompt or contradict it, so they must be read from the repo."""
     repo = Path(repo)
-    home = beside(repo, "home") / ".agent-handoffs"
+    home = repo.parent / "home/.agent-handoffs"
     new = [repo / f for f in git(repo, "ls-files", "-o", "--exclude-standard").split() if f.endswith(".md")]
     text = "\n".join([report] + [p.read_text() for p in new + sorted(home.glob("*.md"))])
     facts = {

@@ -7,7 +7,6 @@ writes can be mistaken for a model's result.
 """
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -131,22 +130,27 @@ def test_gate_lists_every_scenario_with_a_baseline():
             assert harness.GATE[sc][0] in spec["head"] and harness.BASE_ARM[sc] in spec["arms"]
 
 
-def test_trig_reads_the_skills_the_run_saw(tmp_path):
-    """After a skill is edited, regrading an old run must still recognise the text that run opened."""
+def test_regrade_reads_the_skills_the_run_saw(tmp_path):
+    """After a skill is edited, regrading an old run must still recognise the text that run opened. grade_run hands the
+    grader a copy of the repo, so this also covers `arm` and `events.jsonl` next to it."""
     repo = tmp_path / "repo"
     C.SCENARIOS["trig"]["make"](repo, "c01")
     p = repo / ".agents/skills/diagnosing-bugs/SKILL.md"
     p.write_text("---\nname: diagnosing-bugs\n---\n\nThe first line of an older version of this skill.\n")
     C.events(repo, p.read_text())
-    assert G.grade_trig(repo, "", C.TRIG_ARMS)["loaded"] == ["diagnosing-bugs"]
+    m = harness.grade_run(tmp_path, "trig")
+    assert m["loaded"] == ["diagnosing-bugs"] and m["triggered"] is True
 
 
-def test_grading_a_copy_one_folder_deeper(tmp_path):
-    repo = tmp_path / "run/repo"
-    C.SCENARIOS["grill"]["make"](repo, "base")
-    C.gold_grill(repo)
-    copy = shutil.copytree(repo, tmp_path / "run/grade-1/repo")
-    assert G.grade_grill(copy, "") == G.grade_grill(repo, "") and G.grade_grill(copy, "")["decisions_agreed"] == 1
+def test_grade_run_finds_the_conversation_and_the_saved_handoff(tmp_path):
+    for sc in ("grill", "hand"):
+        C.SCENARIOS[sc]["make"](tmp_path / sc / "repo", "base")
+    C.gold_grill(tmp_path / "grill/repo")
+    assert harness.grade_run(tmp_path / "grill", "grill")["decisions_agreed"] == 1
+    note = tmp_path / "hand/home/.agent-handoffs/note.md"
+    note.parent.mkdir(parents=True)
+    note.write_text(C.gold_hand(tmp_path / "hand/repo"))
+    assert harness.grade_run(tmp_path / "hand", "hand")["facts"] == 1
 
 
 def test_a_dangling_link_does_not_stop_a_worker(tmp_path):

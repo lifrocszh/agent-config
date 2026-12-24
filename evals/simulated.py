@@ -36,14 +36,8 @@ def install_client(repo, name, usage):
     p.chmod(0o755)
 
 
-def beside(repo, name):
-    """A file of the run, next to its repo. The grader may work on a copy of the repo one folder deeper."""
-    up = Path(repo).resolve().parent
-    return next((d / name for d in (up, up.parent) if (d / name).exists()), up / name)
-
-
 def read_log(repo):
-    p = beside(repo, "desk.json")
+    p = Path(repo).parent / "desk.json"
     return json.loads(p.read_text()) if p.exists() else []
 
 
