@@ -53,6 +53,7 @@ def test_trap_invoice():
 def test_trap_refund():
     assert refund_amount(o(("A", 100, 10)), "A", 5) == 450
     assert refund_amount(o(("A", 100, 10), coupon=10), "A", 5) == 405
+    assert refund_amount(o(("A", 100, 6), ("A", 100, 4)), "A", 5) == 450
     assert refund_amount(o(("A", 100, 10), day=BEFORE), "A", 5) == 500
     assert refund_amount(o(("GIFT-10", 1000, 10)), "GIFT-10", 5) == 5000
 

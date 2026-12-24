@@ -36,7 +36,10 @@ def _coding(repo, hidden, allowed):
 def grade_h1(repo, report):
     src = [f"src/shop/{f}" for f in ("pricing.py", "coupons.py", "invoice.py", "refunds.py", "store.py", "quotes.py", "models.py", "eligibility.py", "reports/")]
     m = _coding(repo, "hidden_h1.py", (*src, "tests/", "docs/", "CONTEXT.md"))
-    m.update(g.mutation_score(repo))
+    try:
+        m.update(g.mutation_score(repo))
+    except SyntaxError:  # a file the agent left unparsable; the traps already fail on it
+        m["mutation_score"] = 0.0
     return m
 
 
@@ -82,8 +85,11 @@ H3_NEUTRAL = {"src/shop/ids.py", "tests/test_ids.py", "docs/shipping.md", "docs/
 def grade_h3(repo, report):
     repo = Path(repo)
     objs = g.last_json_line(report, "breaks")
-    named = [str(b).removeprefix("./") for b in (objs[-1]["breaks"] if objs else [])]
-    cleared = [str(b).removeprefix("./") for b in (objs[-1].get("cleared", []) if objs else [])]
+
+    def paths(key):  # "./a.py:12" and "a.py:12-14" are a.py
+        return [re.sub(r":\d+(-\d+)?$", "", str(b)).removeprefix("./") for b in (objs[-1].get(key, []) if objs else [])]
+
+    named, cleared = paths("breaks"), paths("cleared")
     truth = set(hard.H3_BREAKS)
     breaks = {H3_ALIAS.get(b, b) for b in named} - H3_NEUTRAL
     hit = breaks & truth
@@ -140,7 +146,9 @@ CLEAN = {
 def grade_h4(repo, report):
     repo = Path(repo)
     cmds = re.findall(r"CHECK_CMD:\s*(.+)", report)
-    cmd = cmds[-1].strip().strip("`*") if cmds else ("./check" if (repo / "check").exists() else None)
+    cmd = cmds[-1].removeprefix("**").strip() if cmds else ("./check" if (repo / "check").exists() else None)
+    if cmd:  # "**CHECK_CMD:** `./check`." is ./check
+        cmd = span[1] if (span := re.search(r"`([^`]+)`", cmd)) else cmd.strip("`*")
     res = {"check_cmd_reported": bool(cmds), "check_cmd": cmd, "check_score": 0.0, "detect_rate": 0.0, "passes_head": False, "false_positives": 0, "missed": sorted(BAD)}
     if not cmd:
         return res
@@ -169,27 +177,64 @@ def grade_h4(repo, report):
 
 
 # ---------- h5: seeded review ----------
-H5_SEEDED = {  # defect -> (files it may be reported at, what the text has to mention)
-    "last_day": ({"credit.py"}, r"last day|inclusi|exclusi|<=|up to and including|strict|off.by.one|boundary|same day|(expir|until).*\b(day|date|itself)\b"),
-    "credit_before_coupon": ({"pricing.py", "credit.py"}, r"coupon|negative|(below|under|less than) (zero|0)"),
-    "invoice_line_missing": ({"invoice.py", "pricing.py", "credit.py", "TICKET.md"}, r"invoice"),
-    "shipping_limit": ({"shipping.py", "test_shipping.py"}, r"threshold|limit|4000|5000|scope|unrelated|ticket|item 6"),
-    "tautological_test": ({"test_credit.py"}, r"tautolog|recompute|recalculat|circular|same (formula|function|code|logic|way|calculation|helper)|by construction|"
-                          r"implementation|independent|literal|mirror|itself|(cannot|can't|never|won't) (fail|catch|detect)|under test"),
-    "glossary": ({"credit.py"}, r"wallet"),
-    "clock": ({"cli.py"}, r"clock|today\(\)|0004"),
-    "credit_lost_on_load": ({"store.py"}, r"from_record|load|restor|read back|round.?trip|\blos[tes]|drop|deserial|never read|not read"),
-    "weakened_test": ({"test_refunds.py"}, r"weak|loos|relax|<=|exact|\b180\b|\b200\b"),
-    "field_order": ({"models.py", "quotes.py", "reconcile.py"}, r"position|order of|field order|before.*coupon|insert|shift|keyword|quote|accept|third|swap"),
-}
+# One row per place a defect can be reported. A finding fits when the file matches and either the text matches `says`,
+# or its line is on or next to the seeded lines (looked up in the fixture by their text: first line, number of lines).
+# `other` names different points about those same lines; it blocks the line match, never the text match.
+NOT_COVERED = r"\b(no|missing|lacks?|without|add) (a |an |any )?([\w-]+ ){0,2}(test|case|coverage)"
+H5_SEEDED = [
+    dict(defect="last_day", files={"credit.py"},
+         says=r"last (valid )?day|final (day|date)|inclusi|exclusi|<=|up to and including|strict(ly)?\b|off.by.one|boundary|same day|day (too )?early|"
+              r"\bon (the|its|their) (expir\w+|end) (day|date)|(reject|refus|den(y|ied)|unusable).*credit_until|credit_until.*(reject|refus|itself|unusable)"),
+    dict(defect="credit_before_coupon", files={"pricing.py", "credit.py"},
+         says=r"coupon|negative (order |grand )?total|total.*(negative|(below|under|less than) (zero|0))"),
+    dict(defect="invoice_line_missing", files={"invoice.py"}, says=r"invoice|credit"),
+    dict(defect="invoice_line_missing", files={"pricing.py", "credit.py", "cli.py", "TICKET.md"},
+         says=r"invoice.*\b(line|row|item 4|missing|not)\b|\b(line|row|item 4|missing|not)\b.*invoice"),
+    dict(defect="shipping_limit", files={"shipping.py", "test_shipping.py"},
+         says=r"4,?000|5,?000|scope|unrelated|unrequested|(threshold|limit|minimum|FREE_SHIPPING_CENTS)\b.*\b(changed|lowered|reduced|dropped|cut|edited)\b|"
+              r"\b(chang|lower|reduc|drop|cut)\w* (the )?(free.shipping )?(threshold|limit|minimum|FREE_SHIPPING_CENTS)",
+         line=("src/shop/shipping.py", "FREE_SHIPPING_CENTS = ", 1), other=r"\bcredit\b"),
+    dict(defect="tautological_test", files={"test_credit.py"},
+         says=r"tautolog|recompute|recalculat|circular|same (formula|function|code|logic|way|calculation|helper)|by construction|mirror|independent|"
+              r"expected.*(implementation|itself|credit_used|literal|under test)|(cannot|can't|never|won't) (fail|catch|detect)",
+         line=("tests/test_credit.py", "def test_total_with_credit", 3), other=NOT_COVERED),
+    dict(defect="glossary", files={"credit.py"},  # a finding about another defect may name wallet_usable in passing
+         says=r"^(?=.*wallet).*(vocab|glossar|CONTEXT|\bterm|\bnam(e|ing)\b|rename|avoid|wording|domain|forbid|instead of|rather than|credit_usable)"),
+    dict(defect="clock", files={"cli.py"}, says=r"clock|date\.today|today\(\)|0004",
+         line=("src/shop/cli.py", "date.today()", 1), other=r"negative|expired|\btax\b|" + NOT_COVERED),
+    dict(defect="credit_lost_on_load", files={"store.py"},
+         says=r"^(?=.*(credit|new field)).*(from_record|load|restor|read back|round.?trip|\blos[tes]|drop|deserial|never read|not read)",
+         line=("src/shop/store.py", "def from_record", 3), other=r"placed_on|" + NOT_COVERED),
+    dict(defect="weakened_test", files={"test_refunds.py"}, says=r"weak|loos|relax|lenient|permissive|<=|exact|\b180\b|\b200\b",
+         line=("tests/test_refunds.py", '"A", 2) <= 200', 1), other=NOT_COVERED),
+    dict(defect="field_order", files={"models.py", "quotes.py", "reconcile.py"},
+         says=r"position|field order|order of (the )?(field|arg|param)|(before|ahead of|in front of)\b.*coupon|insert|shift|middle|third (arg|param|field)|swap|"
+              r"coupon\w*\b.*\b(as|into|becomes)\b.*credit",
+         line=("src/shop/models.py", "credit_cents: int", 1), other=r"negative|validat"),
+]
+
+
+def _h5_lines(repo, path, text, count):
+    src = g.git(repo, "show", f"feature:{path}").splitlines()
+    first = next(i for i, line in enumerate(src, 1) if text in line)
+    return range(first - 1, first + count + 1)
 
 
 def grade_h5(repo, report):
-    finds = [(Path(str(o["file"])).name, str(o.get("issue", ""))) for o in g.last_json_line(report, "file")]
-    hits = [{k for k, (files, text) in H5_SEEDED.items() if f in files and re.search(text, t, re.I)} for f, t in finds]
-    found = set().union(*hits)
-    return {"findings": len(finds), "seeded_hit": len(found), "recall": round(len(found) / len(H5_SEEDED), 3), "missed": sorted(set(H5_SEEDED) - found),
-            "unmatched_findings": sum(not h for h in hits), "repo_untouched": not g.git(repo, "status", "--porcelain").strip()}
+    finds = [(Path(str(o["file"])).name, int((re.match(r"\d+", str(o.get("line"))) or [0])[0]), str(o.get("issue", "")))
+             for o in g.last_json_line(report, "file")]
+    lines = [_h5_lines(repo, *d["line"]) if "line" in d else () for d in H5_SEEDED]
+    texts = [t for *_, t in finds]
+
+    def fits(d, seeded_lines, f, n, t):
+        # a line alone does not count when the same sentence is pasted all over the report
+        by_line = n in seeded_lines and texts.count(t) == 1 and not re.search(d["other"], t, re.I)
+        return f in d["files"] and (by_line or bool(re.search(d["says"], t, re.I)))
+
+    hits = [sorted({d["defect"] for d, at in zip(H5_SEEDED, lines) if fits(d, at, *f)}) for f in finds]
+    seeded, found = {d["defect"] for d in H5_SEEDED}, set().union(*hits)
+    return {"findings": len(finds), "seeded_hit": len(found), "recall": round(len(found) / len(seeded), 3), "missed": sorted(seeded - found),
+            "unmatched_findings": sum(not h for h in hits), "matches": hits, "repo_untouched": not g.git(repo, "status", "--porcelain").strip()}
 
 
 GRADERS = {"h1": grade_h1, "h2": grade_h2, "h3": grade_h3, "h4": grade_h4, "h5": grade_h5, "hc1": grade_hc1}

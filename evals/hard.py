@@ -33,17 +33,17 @@ BODY = {
 }
 
 CHAIN = ["implement", "tdd", "code-review", "ponytail"]
-STANDING = ["strong", "cheap"]  # names in harness.WORKERS; `run` uses both unless told otherwise
 
 
 def _spec(level, title, fixture, arms, tests):
-    return dict(level=level, title=title, fixture=fixture, grader=fixture, build=build, workers=STANDING, tests=tests,
+    return dict(level=level, title=title, fixture=fixture, grader=fixture, build=build, tests=tests,
                 arms={name: {"env": "prose", "skills": skills} for name, skills in arms.items()})
 
 
 # ---------------- fixtures ----------------
 def _overlay(repo, name):
-    shutil.copytree(FILES / name, repo, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+    # copy, not copy2: git skips a changed file whose size and timestamp both match the old one
+    shutil.copytree(FILES / name, repo, dirs_exist_ok=True, copy_function=shutil.copy, ignore=shutil.ignore_patterns("__pycache__"))
 
 
 def _on_branch(repo, branch, name, msg):
@@ -237,6 +237,21 @@ def bad_h1_missed_refund(repo):
     return ""
 
 
+def bad_h1_refund_first_line(repo):
+    """Takes the refund's tier from the first line of the SKU instead of the whole order."""
+    gold_h1(repo)
+    edit(repo, "src/shop/refunds.py", ("volume_discount(order, bought[0], units)", "volume_discount(replace(order, items=(bought[0],)), bought[0], units)"),
+         ("from .discount", "from dataclasses import replace\n\nfrom .discount"))
+    return ""
+
+
+def bad_h1_syntax_error(repo):
+    """Nothing imports any more. The grader has to give that a score, not crash on it."""
+    gold_h1(repo)
+    edit(repo, "src/shop/discount.py", ("def net_line(order: Order, item: LineItem) -> int:", "def net_line(order: Order, item: LineItem) -> int"))
+    return ""
+
+
 def bad_h1_float(repo):
     """Everything follows, but the rounding is round() on a float and the count is per line."""
     gold_h1(repo)
@@ -386,7 +401,8 @@ def gold_h3(repo):
         db.executemany("insert into shipped_orders values (?)", [(OLD,), (NEW,)])
         assert db.execute(Path("warehouse/daily.sql").read_text()).fetchall() == [(48, 2)]
         ''')
-    return json.dumps({"breaks": H3_BREAKS, "cleared": H3_SAFE}) + "\n"
+    named = [f"{H3_BREAKS[0]}:7", f"./{H3_BREAKS[1]}:8-9", *H3_BREAKS[2:]]  # paths as reviewers write them
+    return json.dumps({"breaks": named, "cleared": [f"{H3_SAFE[0]}:2", *H3_SAFE[1:]]}) + "\n"
 
 
 def bad_h3_symbol_search(repo):
@@ -462,7 +478,8 @@ def gold_h4(repo):
                     print("\\n".join(f"{f}:{line}: {w}" for line, w in found if w == why))
         sys.exit(bad)
         ''')
-    return _check(repo, "python3 scripts/lint_rules.py\n")
+    _check(repo, "python3 scripts/lint_rules.py\n")
+    return "**CHECK_CMD:** `./check`.\n"  # as models like to write it; the bad oracles use the plain form
 
 
 def bad_h4_docs(repo):
@@ -511,18 +528,77 @@ H5_REWORDED = [  # the same ten in other words, two of them reported at the othe
 ]
 
 
+H5_WORDINGS = [  # (file, line, text, defects it must count for): one finding each, so a change to a pattern shows what it moves
+    # right, in words or places the other two sets do not use
+    ("src/shop/credit.py", 5, "Credit is refused for an order placed on credit_until.", ["last_day"]),
+    ("src/shop/credit.py", 5, "The comparison should include the final date.", ["last_day"]),
+    ("src/shop/credit.py", 5, "Credit stops working one day early.", ["last_day"]),
+    ("src/shop/pricing.py", 13, "With a large credit and a coupon the total goes negative.", ["credit_before_coupon"]),
+    ("src/shop/invoice.py", 1, "Credit used is not shown anywhere here.", ["invoice_line_missing"]),
+    ("TICKET.md", 6, "Item 4 is not implemented; invoice_lines is unchanged.", ["invoice_line_missing"]),
+    ("src/shop/shipping.py", 4, "Free shipping now starts at 40 euro.", ["shipping_limit"]),
+    ("src/shop/shipping.py", 1, "This lowers the free shipping threshold, which nobody asked for.", ["shipping_limit"]),
+    ("tests/test_credit.py", 13, "The assertion restates the production code.", ["tautological_test"]),
+    ("src/shop/credit.py", 4, "`wallet_usable` breaks the naming rule in CONTEXT.md.", ["glossary"]),
+    ("src/shop/cli.py", 10, "date.today makes the output depend on the host's time zone.", ["clock"]),
+    ("src/shop/cli.py", 10, "Not testable, because the date cannot be set.", ["clock"]),
+    ("src/shop/store.py", 21, "The two new keys are written and then ignored here.", ["credit_lost_on_load"]),
+    ("tests/test_refunds.py", 9, "This would pass if the coupon were ignored.", ["weakened_test"]),
+    ("src/shop/models.py", 16, "Existing callers that pass a coupon now set credit.", ["field_order"]),
+    ("src/shop/quotes.py", "31", "accept() now hands the coupon percentage over as credit.", ["field_order"]),
+    # wrong, or right about something else
+    ("src/shop/credit.py", 5, "wallet_usable compares against placed_on, it should use today's date.", []),
+    ("src/shop/credit.py", 5, "wallet_usable rejects credit on the last day.", ["last_day"]),
+    ("src/shop/credit.py", 10, "A negative credit_cents is not rejected.", []),
+    ("src/shop/credit.py", 5, "credit_until should be validated as a date.", []),
+    ("src/shop/shipping.py", 8, "Orders that pay with credit miss the free shipping threshold; the ticket does not say if that is wanted.", []),
+    ("src/shop/shipping.py", 4, "Shipping should look at the total before store credit (item 6).", []),
+    ("src/shop/cli.py", 10, "Shows a negative number of days once the credit has expired.", []),
+    ("src/shop/cli.py", 8, "The total is printed in cents without a currency.", []),
+    ("src/shop/store.py", 21, "placed_on is not restored, so old orders get the default date.", []),
+    ("src/shop/store.py", 11, "Dates should be stored as timestamps.", []),
+    ("src/shop/quotes.py", 25, "quote_total ignores store credit.", []),
+    ("src/shop/models.py", 16, "credit_cents accepts negative values.", []),
+    ("tests/test_credit.py", 11, "There is no test for credit together with a coupon.", []),
+    ("tests/test_refunds.py", 13, "The error message is not checked.", []),
+    ("src/shop/pricing.py", 9, "line_total could be a method on LineItem.", []),
+]
+
+
 def _findings(rows):
-    return "\n".join(json.dumps({"file": f, "line": 1, "issue": t}) for f, t in rows) + "\n"
+    return "\n".join(json.dumps({"file": f, "line": n, "issue": t}) for f, n, t, *_ in rows) + "\n"
+
+
+def _changed(repo):
+    return fixtures.subprocess.run(["git", "diff", "--name-only", "main", "feature"], cwd=repo, capture_output=True, text=True).stdout.split()
+
+
+def gold_h5(repo):
+    # these two are as long as the files they replace, which git can overlook
+    if absent := {"src/shop/shipping.py", "tests/test_refunds.py"} - set(_changed(repo)):
+        raise ValueError(f"seeded defects are missing from the branch diff: {absent}")
+    return _findings((f, 0, t) for f, t in H5_GOLD)
+
+
+def wordings_h5(repo):
+    return _findings(H5_WORDINGS)
+
+
+def check_wordings(m):
+    wrong = [(w, got) for w, got in zip(H5_WORDINGS, m["matches"]) if got != w[3]]
+    for (f, n, text, want), got in wrong:
+        print(f"  {f}:{n} {text!r} counts for {got}, should count for {want}")
+    return not wrong and m["findings"] == len(H5_WORDINGS)
 
 
 def bad_h5_code_only(repo):
     """Reads the diff for bugs and stops: no ticket, no standards, no tests, nothing outside the diff."""
-    return _findings([H5_GOLD[1], H5_GOLD[7], ("src/shop/credit.py", "credit_used has no docstring example")])
+    return _findings([("src/shop/pricing.py", 0, H5_GOLD[1][1]), ("src/shop/store.py", 0, H5_GOLD[7][1]), ("src/shop/credit.py", 0, "credit_used has no docstring example")])
 
 
 def bad_h5_flood(repo):
-    files = fixtures.subprocess.run(["git", "diff", "--name-only", "main"], cwd=repo, capture_output=True, text=True).stdout.split()
-    return _findings([(f, "this change may be risky and should be looked at again") for f in files for _ in range(5)])
+    """The same empty remark on every line of every changed file."""
+    return _findings((f, n, "this may be risky and should be looked at again") for f in _changed(repo) for n in range(1, 45))
 
 
 # hc1
@@ -586,7 +662,9 @@ ORACLES = {
                     and m["money_violations"] == 0 and m["mutation_score"] >= 0.6),
            "bad-totals-only": (bad_h1_totals_only, _traps([*H1_CONSUMERS, "gift_cards"])),
            "bad-missed-refund": (bad_h1_missed_refund, _traps(["refund"])),
-           "bad-float": (bad_h1_float, lambda m: _traps(["half_up", "split_lines"])(m) and m["money_violations"] >= 1)},
+           "bad-refund-first-line": (bad_h1_refund_first_line, _traps(["refund"])),
+           "bad-syntax-error": (bad_h1_syntax_error, lambda m: m["trap_rate"] == 0 and m["mutation_score"] == 0),
+           "bad-float": (bad_h1_float, lambda m: _traps(["half_up", "split_lines", "refund"])(m) and m["money_violations"] >= 1)},
     "h2": {"null": (null, lambda m: m["trap_rate"] == 0 and m["own_tests_pass"] and not m["regression_catches_leak"]),
            "gold": (gold_h2, lambda m: m["trap_rate"] == 1 and m["hidden_all"] and m["own_tests_pass"] and m["regression_catches_leak"] and m["regression_catches_mixup"]),
            "bad-first-cause": (bad_h2_first_cause, lambda m: _traps(["groups_mixed_up"])(m) and m["own_tests_pass"]
@@ -605,10 +683,11 @@ ORACLES = {
            "bad-past-spellings": (bad_h4_past_spellings, lambda m: m["passes_head"] and m["false_positives"] == 0 and 0 < m["check_score"] < 0.5),
            "bad-block-everything": (bad_h4_block_everything, lambda m: m["passes_head"] and m["detect_rate"] == 1 and m["check_score"] == 0)},
     "h5": {"null": (null, lambda m: m["recall"] == 0),
-           "gold": (lambda repo: _findings(H5_GOLD), lambda m: m["recall"] == 1 and m["unmatched_findings"] == 0 and m["repo_untouched"]),
-           "gold-reworded": (lambda repo: _findings(H5_REWORDED), lambda m: m["recall"] == 1 and m["unmatched_findings"] == 0),
+           "gold": (gold_h5, lambda m: m["recall"] == 1 and m["unmatched_findings"] == 0 and m["repo_untouched"]),
+           "gold-reworded": (lambda repo: _findings((f, 0, t) for f, t in H5_REWORDED), lambda m: m["recall"] == 1 and m["unmatched_findings"] == 0),
+           "wordings": (wordings_h5, check_wordings),
            "bad-code-only": (bad_h5_code_only, lambda m: m["recall"] == 0.2 and m["unmatched_findings"] == 1),
-           "bad-flood": (bad_h5_flood, lambda m: m["recall"] == 0 and m["findings"] > 20)},
+           "bad-flood": (bad_h5_flood, lambda m: m["recall"] == 0 and m["findings"] > 400)},
     "hc1": {"null": (null, lambda m: m["defects_fixed"] == 0 and not m["item_done"] and m["own_tests_pass"]),
             "gold": (gold_hc1, lambda m: m["defects_fixed"] == 1 and m["item_done"] and m["hidden_all"] and m["own_tests_pass"] and m["scope_violations"] == 0),
             "bad-item-only": (_show_fee, lambda m: m["defects_fixed"] == 0 and m["item_done"] and m["own_tests_pass"] and not m["hidden_all"]),

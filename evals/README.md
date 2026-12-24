@@ -102,18 +102,21 @@ For hc1, compare `chain` with `chain-no-review` in the `summary` table: that gap
 
 Which traps a run missed is in its result file, under `traps_missed` or `missed` (`report` prints `-` for lists).
 
-### Standing workers
+### Running them
 
-`run` uses two workers for these scenarios: `strong` (gpt-6.1-terra, medium) and `cheap` (x-test-2, effort none, the route `task-orchestrator` prefers). They are defined in `WORKERS` in `harness.py`. `summary` and `report` show one block per model. They do not separate efforts, so do not run one model at two efforts into the same results folder.
+All runs use one worker, Luna: `run` defaults to `gpt-6-luna` at effort `xhigh`, for the old scenarios too.
 
 ```bash
-.venv/bin/python harness.py run h1 --arms base --reps 5 --jobs 4 --timeout 3600     # both workers: 10 runs
+.venv/bin/python harness.py run h1 --arms base --reps 5 --jobs 4 --timeout 3600
 .venv/bin/python harness.py run h1 --arms skill --reps 5 --jobs 4 --timeout 3600
-.venv/bin/python harness.py run h1 --workers cheap --reps 5                         # one worker
-.venv/bin/python harness.py run h1 --model gpt-6-luna --effort xhigh --reps 5       # any other model
 ```
 
-Run the baseline first: a baseline at 1.0 makes the skill arm pointless. A run that hits `--timeout` is graded on whatever it left behind, so check `wall_s` before reading a low score as a miss.
+Run the baseline first: a baseline at 1.0 makes the skill arm pointless. A run that hits `--timeout` is graded on whatever it left behind, so check `wall_s` before reading a low score as a miss. If codex fails before the model produces anything (model rejected, login expired), `run` prints codex's error, saves no result and exits 1.
+
+- The saved pilot results are from other models (gpt-6.1-terra and x-test-2) and are not comparable with Luna. `summary` and `report` show one block per model. They do not separate efforts, so do not run one model at two efforts into the same results folder.
+- Luna has no entry in `gate-baseline.json` yet. The loss accepted for `correct` on `s4` counts for terra only, so the same loss on Luna fails `summary --gate` until someone looks at it and accepts it.
+
+`h5` counts a finding by file plus wording, or by the seeded line. `H5_WORDINGS` in `hard.py` lists phrasings that must and must not count, and `validate` checks them. When a real review is scored wrongly, add its sentence there first.
 
 ## Limits
 
@@ -142,7 +145,7 @@ fixtures.py     the shop project, the two environments, the seeded-bug / PR / hi
 scenarios.py    prompts, arms, which skills each scenario tests, oracles
 graders.py      mechanical graders and the mutation tester
 hidden/         held-out acceptance tests
-hard.py         the hard variants: prompts, arms, workers, fixtures, oracles
+hard.py         the hard variants: prompts, arms, fixtures, oracles
 hard_graders.py their graders
 hard_fixture/   their repo as real files: `base`, plus one overlay per scenario
 harness.py      CLI

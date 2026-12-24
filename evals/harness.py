@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,9 +50,6 @@ HEAD = {
 HEAD["uc1"] = HEAD["s1"]
 HEAD.update(hard.HEAD)
 graders.GRADERS.update(hard_graders.GRADERS)
-# worker name -> (model, effort). A scenario's "workers" are standing arms: `run` uses all of them unless told otherwise.
-# `summary` groups by model alone, so keep one effort per model.
-WORKERS = {"strong": ("gpt-6.1-terra", "medium"), "cheap": ("x-test-2", "none")}
 PROC = ["wall_s", "tokens_out", "n_commands", "test_runs", "tests_before_src_edit"]
 
 
@@ -106,6 +104,32 @@ def process_metrics(events_path, wall):
             "tests_before_src_edit": bool(first_test and (first_edit is None or first_test < first_edit))}
 
 
+class CodexFailed(Exception):
+    """Codex stopped before the model did anything, so there is nothing to grade."""
+
+
+def codex_error(run_dir, env):
+    """What codex said went wrong, from its event stream and stderr, with credentials masked."""
+    said = []
+    for line in (run_dir / "events.jsonl").read_text().splitlines():
+        try:
+            e = json.loads(line)
+        except Exception:
+            said.append(line)  # not JSON: codex printed it instead of an event
+            continue
+        if isinstance(e, dict) and e.get("type") in ("error", "turn.failed"):
+            said.append(str(e.get("message") or (e.get("error") or {}).get("message") or e))
+    text = "\n".join([*dict.fromkeys(said), *(run_dir / "stderr.txt").read_text().splitlines()[-20:]])
+    secrets = [env.get("SOCLAAS_API_KEY", "")]
+    auth = run_dir / "codex" / "auth.json"
+    if auth.exists():
+        secrets += re.findall(r'"([^"]{12,})"', auth.read_text())
+    for s in sorted(filter(None, secrets), key=len, reverse=True):
+        text = text.replace(s, "<REDACTED>")
+    text = re.sub(r"(?i)(bearer\s+)\S+|\b(sk-|eyJ)[\w.*-]{8,}", lambda m: (m[1] or "") + "<REDACTED>", text)
+    return text.strip()[-2000:] or "no error text"
+
+
 def execute(run_dir, repo, prompt, model, effort, timeout):
     run_dir = Path(run_dir)
     (run_dir / "home").mkdir(parents=True, exist_ok=True)
@@ -133,12 +157,16 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
            "-c", f'model_reasoning_effort="{effort}"', "-c", 'approval_policy="never"',
            "-c", "sandbox_workspace_write.network_access=true", "-c", f'sandbox_workspace_write.writable_roots=["{uvc}"]', *extra, prompt]
     t0 = time.time()
-    with open(run_dir / "events.jsonl", "w") as out:
+    rc = 0
+    with open(run_dir / "events.jsonl", "w") as out, open(run_dir / "stderr.txt", "w") as err:
         try:
-            subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL, timeout=timeout)
+            rc = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout).returncode
         except subprocess.TimeoutExpired:
-            pass
-    return time.time() - t0
+            pass  # graded on whatever it left behind
+    wall = time.time() - t0
+    if rc and not process_metrics(run_dir / "events.jsonl", wall)["tokens_out"]:  # model rejected, login expired, ...
+        raise CodexFailed(f"codex exited {rc}: {codex_error(run_dir, env)}")
+    return wall
 
 
 def grade_run(run_dir, sc):
@@ -181,32 +209,27 @@ def need_executor(model):
         sys.exit(f"harness.py run needs the model login at {login}, which is missing. Only validate, coverage, report and summary work without it.")
 
 
-def pick_workers(a, spec):
-    """{name: (model, effort)}: --model/--effort name one worker, --workers a list, else the scenario's standing workers."""
-    if a.model or a.effort:
-        if a.workers:
-            sys.exit("use --workers or --model/--effort, not both")
-        model, effort = WORKERS["strong"]
-        return {"custom": (a.model or model, a.effort or effort)}
-    names = a.workers.split(",") if a.workers else spec.get("workers", ["strong"])
-    if unknown := [n for n in names if n not in WORKERS]:
-        sys.exit(f"unknown worker {', '.join(unknown)}; known: {', '.join(WORKERS)}")
-    return {n: WORKERS[n] for n in names}
-
-
 def cmd_run(a):
     if not validate_scenarios([a.scenario]):  # a number from an unvalidated grader means nothing
         sys.exit("grader validation failed for " + a.scenario + "; fix it before running")
-    spec = S.SCENARIOS[a.scenario]
-    workers = pick_workers(a, spec)
-    for model, _ in workers.values():
-        need_executor(model)
+    need_executor(a.model)
     stamp = time.strftime("%Y%m%d-%H%M%S")
+    spec = S.SCENARIOS[a.scenario]
     arms = a.arms.split(",") if a.arms else list(spec["arms"])
-    jobs = [(a.scenario, arm, r, f"{stamp}-{name}" if len(workers) > 1 else stamp, model, effort, a.timeout)
-            for name, (model, effort) in workers.items() for arm in arms for r in range(a.reps)]
+    jobs = [(a.scenario, arm, r) for arm in arms for r in range(a.reps)]
+    failed = []
+
+    def job(j):
+        try:
+            one(*j, stamp, a.model, a.effort, a.timeout)
+        except CodexFailed as e:
+            failed.append(j)
+            print(f"FAILED {j[0]}/{j[1]}#{j[2]}, no result saved: {e}", file=sys.stderr, flush=True)
+
     with ThreadPoolExecutor(a.jobs) as ex:
-        list(ex.map(lambda j: one(*j), jobs))
+        list(ex.map(job, jobs))
+    if failed:
+        sys.exit(f"{len(failed)} of {len(jobs)} runs failed before the model produced anything")
 
 
 def cmd_grade(a):
@@ -423,8 +446,8 @@ def main():
     sp.add_parser("coverage").set_defaults(f=cmd_coverage)
     v = sp.add_parser("validate"); v.add_argument("scenarios", nargs="*"); v.set_defaults(f=cmd_validate)
     r = sp.add_parser("run"); r.add_argument("scenario"); r.add_argument("--arms"); r.add_argument("--reps", type=int, default=1)
-    r.add_argument("--jobs", type=int, default=2); r.add_argument("--model"); r.add_argument("--workers", help="comma list of " + ", ".join(WORKERS))
-    r.add_argument("--effort"); r.add_argument("--timeout", type=int, default=1500); r.set_defaults(f=cmd_run)
+    r.add_argument("--jobs", type=int, default=2); r.add_argument("--model", default="gpt-6-luna")
+    r.add_argument("--effort", default="xhigh"); r.add_argument("--timeout", type=int, default=1500); r.set_defaults(f=cmd_run)
     rg = sp.add_parser("regrade"); rg.add_argument("scenario"); rg.set_defaults(f=cmd_regrade)
     g = sp.add_parser("grade"); g.add_argument("run_dir"); g.set_defaults(f=cmd_grade)
     su = sp.add_parser("summary"); sg = su.add_mutually_exclusive_group(); sg.add_argument("--gate", action="store_true")
