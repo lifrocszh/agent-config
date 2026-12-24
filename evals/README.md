@@ -56,7 +56,7 @@ The owner runs these scenarios with Luna only:
 
 ## Trust the grader first
 
-`harness.py validate` builds each scenario and runs three oracles through its grader: a null run (nothing done), a gold run (a correct solution), and a bad run (plausible but wrong). Every grader must pass all three before its numbers mean anything. Run it after any change to a fixture or grader. `harness.py run` runs it for the scenario first and refuses to start if any oracle fails or the scenario name is unknown. A scenario with no oracles (for example `uc1`) starts with a warning, because nothing can be validated.
+`harness.py validate` builds each scenario and runs three oracles through its grader: a null run (nothing done), a gold run (a correct solution), and a bad run (plausible but wrong). Every grader must pass all three before its numbers mean anything. Run it after any change to a fixture or grader. `harness.py run` runs it for the scenario first and refuses to start if any oracle fails or the scenario name is unknown. A scenario with no oracles (for example `uc1`) starts with a warning, because nothing can be validated. Each call works in its own new folder under `$EVAL_WORK/validate/` (default `~/.cache/agent-evals/validate/`), so calls can overlap. The folder is removed when every oracle passes; otherwise it is kept and its path printed.
 
 ## Commands
 
