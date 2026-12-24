@@ -50,9 +50,19 @@ uv sync   # once; also runs on its own at the start of a cloud session
 
 ## Gate baseline
 
-`summary --gate` compares each treatment arm with its no-skill arm on the headline metric. `gate-baseline.json` lists the losses already known, as `scenario/arm/model: lift`. The gate fails when an arm that is not listed scores below its no-skill arm, or when a listed arm's lift drops more than 0.01 below the recorded value. Today it lists one loss: `correct` on `s4`, 0.80 against 1.00.
+`summary --gate` compares each treatment arm with its no-skill arm on the headline metric. `gate-baseline.json` lists the losses already known, as `scenario/arm/model: lift`. Today it lists one: `correct` on `s4`, 0.80 against 1.00. CI runs the gate in the `evals-validate` job on every pull request that changes `evals/`.
 
-The gate checks lift only. It does not notice a gain that shrinks but stays at or above zero, both arms dropping together, or results that are missing.
+| What the gate sees | Result |
+|---|---|
+| An unlisted arm scores more than 0.01 below its no-skill arm | Fails |
+| A listed arm's lift drops more than 0.01 below the recorded value | Fails |
+| An arm has results but no comparison: its no-skill arm has no results, or the headline metric is null in every run of either arm | Fails. A loss could hide there. Run the missing arm, or add a run that gets a score |
+| A listed loss is gone, or better than recorded by more than 0.01 | Passes with a `NOTE:`. Refresh the baseline, or a slide back to the old value will pass |
+| A listed entry has no results | Passes with a `NOTE:`. The entry excuses nothing in this set, and a partial `EVAL_RESULTS` set is normal. Remove the entry if the arm is gone |
+
+CI shows each `NOTE:` as a warning on the pull request.
+
+The gate checks lift only. It does not notice a gain that shrinks but stays at or above zero, both arms dropping together, null scores in an arm that has other scored runs, or results for a scenario or arm that `GATE` and `scenarios.py` do not list.
 
 Refresh the baseline only when you have looked at a loss and decided to accept it, or after a fix, so the old allowance goes away:
 
@@ -61,7 +71,9 @@ Refresh the baseline only when you have looked at a loss and decided to accept i
 git diff gate-baseline.json
 ```
 
-Commit the diff on its own and say why. Never refresh just to turn the gate green. To check a different set of results, set `EVAL_RESULTS=/path/to/results`.
+It prints every entry it adds, worsens, improves or removes. Read that list: `added` and `worsened` mean you are accepting a loss. `--gate` and `--update-baseline` cannot be used together, so one command cannot accept a loss and pass it.
+
+Commit the diff on its own and say why. Never refresh just to turn the gate green. To check a different set of results, set `EVAL_RESULTS=/path/to/results`. Do not refresh from a partial set: entries it has no results for are removed.
 
 ## Adding an eval for a skill
 
