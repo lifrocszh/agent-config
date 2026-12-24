@@ -321,7 +321,7 @@ def report_table(sc, model, rs):
 # headline metric per scenario, with the direction that counts as better
 GATE = {"s1": ("hidden_all", 1), "s2": ("hidden_all", 1), "s3": ("recall", 1), "s4": ("detect_rate", 1), "s5": ("recall", 1),
         "uc1": ("hidden_all", 1), "f1": ("hidden_all", 1),
-        "grill": ("decisions_agreed", 1), "spec": ("facts_testable", 1), "tickets": ("runnable_rate", 1), "orch": ("clean_result", 1),
+        "grill": ("decisions_agreed", 1), "spec": ("facts_testable", 1), "tickets": ("specific_rate", 1), "orch": ("clean_result", 1),
         "sync": ("sync_ok", 1), "draft": ("draft_ok", 1), "hand": ("facts", 1), "domain": ("checks_passed", 1)}  # trig has no base arm
 BASE_ARM = {"s1": "prose-base", "s2": "base", "s3": "base", "s4": "base", "s5": "base", "uc1": "none", "f1": "prose-base",
             "grill": "base", "spec": "base", "tickets": "base", "orch": "base", "sync": "base", "draft": "base", "hand": "base", "domain": "base"}

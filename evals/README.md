@@ -37,14 +37,22 @@ Each run gets a fresh repo, an empty `HOME`, and a `CODEX_HOME` that holds only 
 
 Some skills talk to someone. `simulated.py` plays that part, with no model in it:
 
-- **The user** (`./ask-user "message"`) answers from a fixed fact sheet in `coverage_scenarios.py`. A question gets the fact it asks about and nothing else. Statements and the agent's own recommendations get no answer. A question that touches more than two facts gets none of them. Anything not on the sheet gets "I have no view on that."
+- **The user** (`./ask-user "message"`) answers from a fixed fact sheet in `coverage_scenarios.py`. A question gets the fact it asks about and nothing else. Statements and the agent's own recommendations get no answer. A question that touches more than two facts gets none of them, and a question about something near a fact (who may issue credit, whether to email people when they receive it) does not reveal it. Anything not on the sheet gets "I have no view on that."
 - **The workers** (`./worker start | report | merge`) make fixed edits, each in its own copy of the repo. The first worker on ticket T2 also edits `src/shop/tax.py`, keeps the tests green and does not mention it. So `orch` measures the orchestrator, not the real worker routes (Codex CLI, Pi, Luna).
 
 The script in the repo only drops a request file. A thread in the harness answers it from outside the sandbox, so the run is still one plain `codex exec` call and the sheet is never copied into the agent's repo. (An agent that searched the disk for this folder could read it, as it could read `hidden/`.) The exchange is saved as `desk.json` beside the repo. If a stand-in crashes, the run fails and saves no result.
 
-`trig` counts a skill as loaded when the first long line of its body appears in the output of one of the agent's commands. That is how Codex is expected to open a skill it was not told to use; it has not been checked against a real `--json` stream. On the first run, look at `paths_in_commands` in the results: a skill listed there but not in `loaded` means the event format differs, and the numbers are not to be trusted until `grade_trig` is fixed. The `cNN` arms are listed in `CASES` in `coverage_scenarios.py`; the names are opaque because the agent can see its own path.
+`trig` counts a skill as loaded when the first long line of its body appears in the output of one of the agent's commands. That is how Codex is expected to open a skill it was not told to use; it has not been checked against a real `--json` stream. The text is compared with the run's own copy of the skills, so an old run can be regraded after a skill has changed. On the first run, look at `paths_in_commands` in the results: a skill listed there but not in `loaded` means the event format differs, and the numbers are not to be trusted until `grade_trig` is fixed. The `cNN` arms are listed in `CASES` in `coverage_scenarios.py`; the names are opaque because the agent can see its own path.
 
-`.venv/bin/python -m pytest -q test_simulated.py` tests all of this with a stub in place of the codex CLI, in a temp dir.
+`.venv/bin/python -m pytest -q test_simulated.py` tests all of this with a stub in place of the codex CLI, in a temp dir. CI runs it in the `evals-validate` job.
+
+The owner runs these scenarios with Luna only:
+
+```bash
+.venv/bin/python harness.py run tickets --reps 5 --model gpt-6-luna --effort xhigh
+```
+
+`coverage_attacks.py` holds more oracles for these graders: `bad-*` answers that read well and are wrong, and `good-*` answers that are right but laid out or worded differently. `validate` runs them all. When a real run fools a grader, or a grader fails good work, add the case there first.
 
 ## Trust the grader first
 
@@ -123,6 +131,8 @@ What the first pilot (recorded in issue #1) does and does not show:
 - The tasks are small on purpose, so a capable model solves some without help. A skill that shows no lift here may still help on harder work; a skill that shows lift on a seeded trap has at least one verified use.
 - The mutation score rewards tests that fail when behaviour breaks. It does not catch tests that are pinned to internals, which needs the second half of the check (change the internals, keep behaviour). That half is not automated yet.
 - The scenarios in `coverage_scenarios.py` have not been run with a model yet. Their graders pass their oracles; whether the tasks are hard enough to show a difference is unknown.
+- These graders match patterns in prose. They are tested against the answers in `coverage_attacks.py`, not against every wording. Read a few saved runs before you trust a gap.
+- For `tickets`, only a criterion of its own counts (a named test, or a command narrowed to something). "The whole suite passes" fits any ticket and counts only in `runnable_rate`.
 - `spec` and `tickets` look for test names and commands, which the two skills ask for. That is the point (a criterion someone can run), but the baseline is not told, so read `facts_present` and `edges_ok` next to the headline.
 
 ## Layout
@@ -133,6 +143,7 @@ scenarios.py    prompts, arms, which skills each scenario tests, oracles
 graders.py      mechanical graders and the mutation tester
 simulated.py    the simulated user and the scripted workers
 coverage_scenarios.py, coverage_graders.py   scenarios that need them, trigger cases, single-skill traps; merged in by scenarios.py
+coverage_attacks.py   more oracles for them, in both directions
 exclusions.json skills that get no eval, with the reason
 test_simulated.py   tests of the stand-ins and of a whole run, with a stub codex
 hidden/         held-out acceptance tests

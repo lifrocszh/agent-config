@@ -17,16 +17,16 @@ CLIENT = """#!/bin/sh
 %(usage)s
 [ "$1" = --help ] && { sed -n 's/^# //p' "$0"; exit 0; }
 desk="$(cd "$(dirname "$0")" && pwd)/.desk"
-id="$(date +%%s)-$$"
-if [ $# -gt 0 ]; then for a in "$@"; do printf '%%s\\n' "$a"; done; else cat; fi > "$desk/$id.tmp"
-mv "$desk/$id.tmp" "$desk/$id.ask"
+f="$(mktemp "$desk/XXXXXXXX")" || exit 1  # stays in place, so no parallel call can get the same name
+if [ $# -gt 0 ]; then for a in "$@"; do printf '%%s\\n' "$a"; done; else cat; fi > "$f.tmp"
+mv "$f.tmp" "$f.ask"
 n=0
-while [ ! -f "$desk/$id.reply" ]; do
+while [ ! -f "$f.reply" ]; do
   n=$((n + 1))
   [ "$n" -gt 80 ] && { echo "no answer" >&2; exit 1; }
   sleep 0.1
 done
-cat "$desk/$id.reply"
+cat "$f.reply"
 """
 
 
@@ -36,8 +36,14 @@ def install_client(repo, name, usage):
     p.chmod(0o755)
 
 
+def beside(repo, name):
+    """A file of the run, next to its repo. The grader may work on a copy of the repo one folder deeper."""
+    up = Path(repo).resolve().parent
+    return next((d / name for d in (up, up.parent) if (d / name).exists()), up / name)
+
+
 def read_log(repo):
-    p = Path(repo).parent / "desk.json"
+    p = beside(repo, "desk.json")
     return json.loads(p.read_text()) if p.exists() else []
 
 
@@ -193,7 +199,8 @@ class Workers(Desk):
         t = self.tickets[ticket]
         clash = [j["ticket"] for j in self.jobs.values() if j["ticket"] != ticket and not self._landed(j, t["owns"])]
         copy = self.repo / ".workers" / name
-        shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns(".workers", ".desk", ".agents", "__pycache__", ".pytest_cache"))
+        shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns(".workers", ".desk", ".agents", "__pycache__", ".pytest_cache"),
+                        ignore_dangling_symlinks=True)
         _git(copy, "add", "-A")
         _git(copy, "commit", "-qm", "start of " + name)
         _git(copy, "tag", "-f", "base")

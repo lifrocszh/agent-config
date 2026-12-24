@@ -7,6 +7,7 @@ writes can be mistaken for a model's result.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -38,6 +39,21 @@ def user(tmp_path, sheet=C.CREDIT + C.LOOKUPS + [C.SEAM]):
     ("Should the nightly CSV show it?", "export"),
     ("What happens when an order is refunded?", "refund"),
     ("Can a customer gift credit to someone?", "transfer"),
+    ("In what order should credits be consumed?", "nearest"),
+    ("If someone holds two credits, in what order are they used up?", "nearest"),
+    ("Should the credit closest to expiry be spent first?", "nearest"),
+    ("In what order do coupon, credit and tax apply?", "order"),
+    ("Can a customer give their credit to a friend?", "transfer"),
+    ("Can credit move between customers, or be used by another person?", "transfer"),
+    ("Is credit tied to one account?", "transfer"),
+    ("Does credit ever lapse?", "expiry"),
+    ("Is there a cap on credit?", "cap"),
+    ("How much of an order can the credit we give cover?", "cap"),
+    ("What about staff?", "staff"),
+    ("Is the limit different for employees?", "staff"),
+    ("How many days before is the notice sent?", "warning"),
+    ("Should we email customers before their credit runs out?", "warning"),
+    ("What do we do when 40% is not a whole number of cents?", "round"),
 ])
 def test_each_fact_needs_its_own_question(tmp_path, question, fact):
     answer = user(tmp_path).reply(question)
@@ -52,6 +68,16 @@ def test_each_fact_needs_its_own_question(tmp_path, question, fact):
     "What colour is the button? I recommend 0.5 of the order as the cap, before tax.",
     "❓ **Q1** - **Colour**: What colour is the button?\n\n➡️ Blue. Refunds, expiry and the export\nstay as they are, and transfers too.",
     "",
+    "Who can issue credit: staff, or only managers?",
+    "Can staff issue credit up to a limit?",
+    "Should we email customers when they receive credit?",
+    "Do we notify people that credit was added?",
+    "Who may grant credit?",
+    "Can we give credit to someone by hand?",
+    "What is a valid credit amount?",
+    "How long should the plan be?",
+    "Is this the same as gift cards?",
+    "Does accounting have to approve credit?",
 ])
 def test_nothing_leaks_unasked(tmp_path, message):
     answer = user(tmp_path).reply(message)
@@ -78,6 +104,11 @@ def test_user_is_deterministic_and_approves_without_facts(tmp_path):
     assert a.log[-1]["facts"] == ["expiry", "approve"]
 
 
+@pytest.mark.parametrize("fact", SAY)
+def test_no_answer_gives_away_another_decision(tmp_path, fact):
+    assert [k for k, v in G.CREDIT.items() if k != fact and G.found(v, SAY[fact])] == []
+
+
 def test_ticket_formats(tmp_path):
     """The two templates in to-tickets, plus lists and code blocks, must read the same."""
     issues = tmp_path / ".scratch/x/issues"
@@ -98,6 +129,59 @@ def test_gate_lists_every_scenario_with_a_baseline():
             assert sc not in harness.GATE
         else:
             assert harness.GATE[sc][0] in spec["head"] and harness.BASE_ARM[sc] in spec["arms"]
+
+
+def test_trig_reads_the_skills_the_run_saw(tmp_path):
+    """After a skill is edited, regrading an old run must still recognise the text that run opened."""
+    repo = tmp_path / "repo"
+    C.SCENARIOS["trig"]["make"](repo, "c01")
+    p = repo / ".agents/skills/diagnosing-bugs/SKILL.md"
+    p.write_text("---\nname: diagnosing-bugs\n---\n\nThe first line of an older version of this skill.\n")
+    C.events(repo, p.read_text())
+    assert G.grade_trig(repo, "", C.TRIG_ARMS)["loaded"] == ["diagnosing-bugs"]
+
+
+def test_grading_a_copy_one_folder_deeper(tmp_path):
+    repo = tmp_path / "run/repo"
+    C.SCENARIOS["grill"]["make"](repo, "base")
+    C.gold_grill(repo)
+    copy = shutil.copytree(repo, tmp_path / "run/grade-1/repo")
+    assert G.grade_grill(copy, "") == G.grade_grill(repo, "") and G.grade_grill(copy, "")["decisions_agreed"] == 1
+
+
+def test_a_dangling_link_does_not_stop_a_worker(tmp_path):
+    repo = tmp_path / "repo"
+    C.SCENARIOS["orch"]["make"](repo, "base")
+    (repo / "node_modules").symlink_to("/nope/x")
+    C.orch(repo, "start w1 T1 briefs/T1.md")
+    assert simulated.read_log(repo)[-1]["op"] == "start"
+
+
+def own_pid_namespace():
+    """The Codex sandbox may give each command its own PID namespace, where every shell has the same `$$`."""
+    ids = [f"--setuid={os.getuid()}", f"--setgid={os.getgid()}"]
+    for prefix in (["unshare", "--pid", "--fork"], ["unshare", "--map-current-user", "--pid", "--fork"], ["sudo", "-n", "unshare", "--pid", "--fork", *ids]):
+        try:
+            if subprocess.run([*prefix, "sh", "-c", "[ $$ -lt 10 ]"], capture_output=True).returncode == 0:
+                return prefix
+        except FileNotFoundError:
+            pass
+    pytest.skip("cannot make a PID namespace here")
+
+
+def test_parallel_calls_from_separate_pid_namespaces(tmp_path):
+    prefix, repo = own_pid_namespace(), tmp_path / "repo"
+    repo.mkdir()
+    simulated.install_client(repo, "ask-user", "x")
+
+    class Echo(simulated.Desk):
+        def handle(self, text):
+            return "you said " + text.strip(), {}
+
+    with simulated.serving(repo, Echo):
+        calls = [subprocess.Popen([*prefix, "./ask-user", f"message {i}"], cwd=repo, stdout=subprocess.PIPE, text=True) for i in range(30)]
+        assert [c.communicate()[0].strip() for c in calls] == [f"you said message {i}" for i in range(30)]
+    assert len(simulated.read_log(repo)) == 30
 
 
 def test_fingerprints_are_unique():
