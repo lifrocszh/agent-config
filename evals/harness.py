@@ -139,7 +139,11 @@ def grade_run(run_dir, sc):
     run_dir = Path(run_dir)
     last = run_dir / "last.txt"
     report = last.read_text() if last.exists() else ""
-    with tempfile.TemporaryDirectory(prefix="grade-", dir=run_dir) as t:  # graders write mutants into the repo, so grade a private copy
+    # Graders write mutants into the repo, so grade a private copy. A leftover process must not cost the finished score.
+    with tempfile.TemporaryDirectory(prefix="grade-", dir=run_dir, ignore_cleanup_errors=True) as t:
+        for p in run_dir.iterdir():  # graders may also read files saved next to the repo
+            if p.name != "repo" and not p.name.startswith("grade-"):
+                (Path(t) / p.name).symlink_to(p.resolve())
         repo = shutil.copytree(run_dir / "repo", Path(t) / "repo", symlinks=True)
         return graders.GRADERS[S.SCENARIOS[sc]["grader"]](repo, report)
 
@@ -264,9 +268,8 @@ def run_oracles(scenarios, work):
             d.mkdir(parents=True)
             arm = next(iter(S.SCENARIOS[sc]["arms"]))
             build_repo(d / "repo", sc, arm)
-            report = fn(d / "repo") or ""
-            (d / "last.txt").write_text(report)
-            m = graders.GRADERS[S.SCENARIOS[sc]["grader"]](d / "repo", report)
+            (d / "last.txt").write_text(fn(d / "repo") or "")
+            m = grade_run(d, sc)  # the same path `run` and `regrade` use
             good = bool(pred(m))
             ok &= good
             print(f"{'PASS' if good else 'FAIL'} {sc}/{name}: {json.dumps({k: m.get(k) for k in HEAD[sc]}, default=str)}")
