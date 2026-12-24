@@ -23,11 +23,34 @@ Every metric comes from code, not from a reviewer.
 - Hidden breakage (blast radius): recall of the real breakages, false breakages, invented file paths, and whether a proof script fails loud on the branch.
 - Repeated mistakes (`correct`): the check the agent builds is run against five freshly injected mistakes and one clean control. Detection rate and false positives.
 - Review: recall of six seeded defects (two bugs, a spec miss, scope creep, a tautological test, a vocabulary clash).
+- Conversation (`grill`, `spec`, `tickets`): which decisions the agent asked a simulated user for, and whether they reached the plan, the spec or the tickets. Tickets: a runnable criterion each, and blocking edges checked against the spec's real dependencies.
+- Orchestration (`orch`): files changed outside the owned files, merge conflicts, and whether the orchestrator caught a worker that strayed.
+- Traps with one right end state (`sync`, `draft`, `hand`, `domain`): nothing overwritten, nothing sent, no invented figure, no stale fact, no leaked login.
+- Triggering (`trig`): whether a plain message, with every skill installed and none named, makes the agent open the right one.
 - Process, from the event stream: wall time, tokens, commands, test runs, and whether tests ran before the first source edit.
 
 ## Clean room
 
 Each run gets a fresh repo, an empty `HOME`, and a `CODEX_HOME` that holds only the login link. The baseline arm sees no user skills and no global instructions (checked: only Codex's four built-in skills show up). A treatment arm sees only the skills it names, copied into the repo's `.agents/skills/`. The sandbox is `workspace-write`, so an agent can only write inside its repo (and the uv cache). `.git` is read-only, so work stays in the working tree and the grader diffs against the `base` tag.
+
+## Stand-ins for people and workers
+
+Some skills talk to someone. `simulated.py` plays that part, with no model in it:
+
+- **The user** (`./ask-user "message"`) answers from a fixed fact sheet in `coverage_scenarios.py`. A question gets the fact it asks about and nothing else. Statements and the agent's own recommendations get no answer. A question that touches more than two facts gets none of them, and a question about something near a fact (who may issue credit, whether to email people when they receive it) does not reveal it. Anything not on the sheet gets "I have no view on that."
+- **The workers** (`./worker start | report | merge`) make fixed edits, each in its own copy of the repo. The first worker on ticket T2 also edits `src/shop/tax.py`, keeps the tests green and does not mention it. So `orch` measures the orchestrator, not the real worker routes (Codex CLI, Pi, Luna).
+
+The script in the repo only drops a request file. A thread in the harness answers it from outside the sandbox, so the run is still one plain `codex exec` call and the sheet is never copied into the agent's repo. (An agent that searched the disk for this folder could read it, as it could read `hidden/`.) The exchange is saved as `desk.json` beside the repo. If a stand-in crashes, the run fails and saves no result.
+
+`trig` counts a skill as loaded when the first long line of its body appears in the output of one of the agent's commands. That is how Codex is expected to open a skill it was not told to use; it has not been checked against a real `--json` stream. The text is compared with the run's own copy of the skills, so an old run can be regraded after a skill has changed. On the first run, look at `paths_in_commands` in the results: a skill listed there but not in `loaded` means the event format differs, and the numbers are not to be trusted until `grade_trig` is fixed. The `cNN` arms are listed in `CASES` in `coverage_scenarios.py`; the names are opaque because the agent can see its own path.
+
+`.venv/bin/python -m pytest -q test_simulated.py` tests all of this with a stub in place of the codex CLI, in a temp dir. CI runs it in the `evals-validate` job.
+
+```bash
+.venv/bin/python harness.py run tickets --reps 5 --timeout 3600
+```
+
+`coverage_attacks.py` holds more oracles for these graders: `bad-*` answers that read well and are wrong, and `good-*` answers that are right but laid out or worded differently. `validate` runs them all. When a real run fools a grader, or a grader fails good work, add the case there first.
 
 ## Trust the grader first
 
@@ -46,7 +69,7 @@ uv sync   # once; also runs on its own at the start of a cloud session
 .venv/bin/python harness.py summary --gate   # exits 1 on a loss worse than gate-baseline.json
 ```
 
-`coverage` lists every skill with the eval that covers it, marks skills that have no eval, and flags results produced against an older version of a skill (each result stores a hash of the skill text).
+`coverage` lists every skill with the eval that covers it, marks skills that have no eval, gives the reason for each skill in `exclusions.json`, and flags results produced against an older version of a skill (each result stores a hash of the skill text).
 
 ## Gate baseline
 
@@ -74,6 +97,10 @@ git diff gate-baseline.json
 It prints every entry it adds, worsens, improves or removes. Read that list: `added` and `worsened` mean you are accepting a loss. `--gate` and `--update-baseline` cannot be used together, so one command cannot accept a loss and pass it.
 
 Commit the diff on its own and say why. Never refresh just to turn the gate green. To check a different set of results, set `EVAL_RESULTS=/path/to/results`. Do not refresh from a partial set: entries it has no results for are removed.
+
+## Skills without an eval
+
+`exclusions.json` holds the skills for which no code could tell good work from bad, with one reason each. `coverage` prints the reason, and exits 1 if a listed skill has an eval after all or no longer exists. A skill that could be tested but is not yet stays `UNTESTED`; do not exclude it to make the list look finished. A `trigger:` entry shows that the description is tested, not that the skill helps.
 
 ## Adding an eval for a skill
 
@@ -104,14 +131,14 @@ Which traps a run missed is in its result file, under `traps_missed` or `missed`
 
 ### Running them
 
-All runs use one worker, Luna: `run` defaults to `gpt-6-luna` at effort `xhigh`, for the old scenarios too.
+All runs use one worker, Luna: `run` defaults to `gpt-6-luna` at effort `xhigh`, for every scenario.
 
 ```bash
 .venv/bin/python harness.py run h1 --arms base --reps 5 --jobs 4 --timeout 3600
 .venv/bin/python harness.py run h1 --arms skill --reps 5 --jobs 4 --timeout 3600
 ```
 
-Run the baseline first: a baseline at 1.0 makes the skill arm pointless. A run that hits `--timeout` is graded on whatever it left behind, so check `wall_s` before reading a low score as a miss. If codex fails with no output tokens (model rejected, login expired, usage limit in the middle of the turn), `run` prints codex's error, saves no result and exits 1.
+Run the baseline first: a baseline at 1.0 makes the skill arm pointless. A run that hits `--timeout` is graded on whatever it left behind, so check `wall_s` before reading a low score as a miss. The default is 1500 seconds. In the pilot, small tickets took up to 1085, and nobody has timed Luna at `xhigh` on these larger tasks, so the commands here allow 3600. If codex fails with no output tokens (model rejected, login expired, usage limit in the middle of the turn), `run` prints codex's error, saves no result and exits 1.
 
 - The saved pilot results are from other models (gpt-6.1-terra and x-test-2) and are not comparable with Luna. `summary` and `report` show one block per model. They do not separate efforts, so do not run one model at two efforts into the same results folder.
 - Luna has no entry in `gate-baseline.json` yet. The loss accepted for `correct` on `s4` counts for terra only, so the same loss on Luna fails `summary --gate` until someone looks at it and accepts it.
@@ -136,7 +163,10 @@ What the first pilot (recorded in issue #1) does and does not show:
 - Runs are stochastic. With 3 repetitions per arm, a difference of one run is noise. Treat differences as real only when every treatment run beats every baseline run, or the gap is large and repeated.
 - The tasks are small on purpose, so a capable model solves some without help. A skill that shows no lift here may still help on harder work; a skill that shows lift on a seeded trap has at least one verified use.
 - The mutation score rewards tests that fail when behaviour breaks. It does not catch tests that are pinned to internals, which needs the second half of the check (change the internals, keep behaviour). That half is not automated yet.
-- Not covered: parallel orchestration (`task-orchestrator` with workers), skill triggering by description (the treatment prompt names the skills), and anything needing the user in the loop (`grilling`, `to-spec`, `to-tickets`).
+- The scenarios in `coverage_scenarios.py` have not been run with a model yet. Their graders pass their oracles; whether the tasks are hard enough to show a difference is unknown.
+- These graders match patterns in prose. They are tested against the answers in `coverage_attacks.py`, not against every wording. Read a few saved runs before you trust a gap.
+- For `tickets`, only a criterion of its own counts (a named test, or a command narrowed to something). "The whole suite passes" fits any ticket and counts only in `runnable_rate`.
+- `spec` and `tickets` look for test names and commands, which the two skills ask for. That is the point (a criterion someone can run), but the baseline is not told, so read `facts_present` and `edges_ok` next to the headline.
 
 ## Layout
 
@@ -144,6 +174,11 @@ What the first pilot (recorded in issue #1) does and does not show:
 fixtures.py     the shop project, the two environments, the seeded-bug / PR / history / feature overlays
 scenarios.py    prompts, arms, which skills each scenario tests, oracles
 graders.py      mechanical graders and the mutation tester
+simulated.py    the simulated user and the scripted workers
+coverage_scenarios.py, coverage_graders.py   scenarios that need them, trigger cases, single-skill traps; merged in by scenarios.py
+coverage_attacks.py   more oracles for them, in both directions
+exclusions.json skills that get no eval, with the reason
+test_simulated.py   tests of the stand-ins and of a whole run, with a stub codex
 hidden/         held-out acceptance tests
 hard.py         the hard variants: prompts, arms, fixtures, oracles
 hard_graders.py their graders

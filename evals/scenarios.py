@@ -239,3 +239,12 @@ ORACLES["f1"] = {"null": (null, lambda m: not m["hidden_all"]),
                  "gold": (gold_f1, lambda m: m["hidden_all"] and m["ticket_a_pass"] and m["ticket_b_pass"] and m["scope_violations"] == 0),
                  "bad": (bad_f1, lambda m: not m["ticket_b_pass"] and not m["ticket_a_pass"])}
 ORACLES.update(hard.ORACLES)
+
+# scenarios that need a stand-in, a trigger check or their own repo live in their own module
+from coverage_attacks import ATTACKS as _ATTACKS  # noqa: E402
+from coverage_scenarios import ORACLES as _ORACLES, SCENARIOS as _SCENARIOS  # noqa: E402
+
+SCENARIOS.update(_SCENARIOS)
+ORACLES.update(_ORACLES)
+for _sc, _more in _ATTACKS.items():
+    ORACLES[_sc].update(_more)
