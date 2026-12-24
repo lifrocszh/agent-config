@@ -1,0 +1,8 @@
+# Log lines that page someone.
+[[rule]]
+match = 'payment failed for SO-[1-9]\d{3,6}\b'
+page = "payments"
+
+[[rule]]
+match = 'printer offline'
+page = "warehouse"

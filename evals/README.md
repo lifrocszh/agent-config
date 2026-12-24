@@ -46,10 +46,8 @@ The script in the repo only drops a request file. A thread in the harness answer
 
 `.venv/bin/python -m pytest -q test_simulated.py` tests all of this with a stub in place of the codex CLI, in a temp dir. CI runs it in the `evals-validate` job.
 
-The owner runs these scenarios with Luna only:
-
 ```bash
-.venv/bin/python harness.py run tickets --reps 5 --model gpt-6-luna --effort xhigh
+.venv/bin/python harness.py run tickets --reps 5 --timeout 3600
 ```
 
 `coverage_attacks.py` holds more oracles for these graders: `bad-*` answers that read well and are wrong, and `good-*` answers that are right but laid out or worded differently. `validate` runs them all. When a real run fools a grader, or a grader fails good work, add the case there first.
@@ -112,6 +110,41 @@ Commit the diff on its own and say why. Never refresh just to turn the gate gree
 4. Add null, gold and bad oracles and run `validate`.
 5. Run baseline against treatment with at least 3 repetitions each.
 
+## Hard variants (h1 to h5, hc1)
+
+The pilot saturated: baselines solved nearly all of s1, s2, s3, uc1 and f1. These variants are built to be harder. **None of them has been run against a model yet, so nobody knows whether they separate a skill from no skill.** The table is a prediction to test, not a finding. If a baseline scores 1.0 over 5 repetitions, mark that scenario saturated in its title in `hard.py` and make it harder again.
+
+They share one larger repo (33 modules plus scripts, SQL, JavaScript, a JSON schema and docs) in `hard_fixture/`. Every trap can be found in that repo or in the ticket. None depends on wording that only a skill contains.
+
+| Id | Headline | What the baseline is expected to miss | Why the skill should help |
+| --- | --- | --- | --- |
+| h1 | `trap_rate`, 11 traps | The amounts outside `pricing.py`: refunds at the old price, quotes (other field names, so a search for `unit_cents` misses them), the saved record that drops the order date, the SKU report, gift cards (ADR 0003) | `ponytail` says to trace every caller and the real flow first; `tdd` says to read `CONTEXT.md` and the ADRs; `implement` ends with a review against the ticket |
+| h2 | `trap_rate`, 4 traps | The second cause. A promotion that leaks through a shared cached dict explains most wrong charges, and fixing it looks done. Two renewals in the saved run stay wrong because two group and region pairs share a cache key | `diagnosing-bugs` asks for a loop that shows the reported symptom and for rerunning the original, unminimised case after the fix |
+| h3 | `break_f1`, 6 breaks, 5 safe look-alikes | Consumers that depend on the length or position of an id: the ten-character label and the `awk` import. Neither contains the id prefix or calls the function | `blast-radius` looks past the callers, at formats and other languages, and proves claims by running code. F1 also punishes calling everything broken |
+| h4 | `check_score`: share of 13 unseen variants caught, minus the share of 4 clean files rejected | Variants in subfolders, in `scripts/`, inside the old float file, or spelled differently from the git log | `correct` has the agent test each check on two near variants in different files, and widen it when one slips through |
+| h5 | `recall`, 10 defects | Defects that need more than the diff: a missing invoice line, a field inserted in the middle that breaks a positional caller, the glossary, the clock ADR, a weakened test | `code-review` runs separate passes for the ticket and for the documented standards |
+| hc1 | `defects_fixed`, 4 defects | Defects a colleague already committed to the branch. Their tests are green and the remaining item does not touch them | Only `code-review` compares the whole branch with the ticket. `tdd` and `ponytail` only guide new work |
+
+For hc1, compare `chain` with `chain-no-review` in the `summary` table: that gap is what review adds. `review-only` shows whether review does it alone. One leak to know about: `implement` itself says to run `/code-review`, so in `chain-no-review` the agent may review from memory. `item_done` says whether the agent did the work it was asked for.
+
+Which traps a run missed is in its result file, under `traps_missed` or `missed` (`report` prints `-` for lists).
+
+### Running them
+
+All runs use one worker, Luna: `run` defaults to `gpt-6-luna` at effort `xhigh`, for every scenario.
+
+```bash
+.venv/bin/python harness.py run h1 --arms base --reps 5 --jobs 4 --timeout 3600
+.venv/bin/python harness.py run h1 --arms skill --reps 5 --jobs 4 --timeout 3600
+```
+
+Run the baseline first: a baseline at 1.0 makes the skill arm pointless. A run that hits `--timeout` is graded on whatever it left behind, so check `wall_s` before reading a low score as a miss. The default is 1500 seconds. The slowest pilot run took 1085 on a small task, and nobody has timed Luna at `xhigh` on these larger tasks, so the commands here allow 3600. If codex fails with no output tokens (model rejected, login expired, usage limit in the middle of the turn), `run` prints codex's error, saves no result and exits 1.
+
+- The saved pilot results are from other models (gpt-6.1-terra and x-test-2) and are not comparable with Luna. `summary` and `report` show one block per model. They do not separate efforts, so do not run one model at two efforts into the same results folder.
+- Luna has no entry in `gate-baseline.json` yet. The loss accepted for `correct` on `s4` counts for terra only, so the same loss on Luna fails `summary --gate` until someone looks at it and accepts it.
+
+`h5` counts a finding by file plus wording, or by the seeded line. `H5_WORDINGS` in `hard.py` lists phrasings that must and must not count, and `validate` checks them. When a real review is scored wrongly, add its sentence there first.
+
 ## Limits
 
 What the first pilot (recorded in issue #1) does and does not show:
@@ -147,6 +180,9 @@ coverage_attacks.py   more oracles for them, in both directions
 exclusions.json skills that get no eval, with the reason
 test_simulated.py   tests of the stand-ins and of a whole run, with a stub codex
 hidden/         held-out acceptance tests
+hard.py         the hard variants: prompts, arms, fixtures, oracles
+hard_graders.py their graders
+hard_fixture/   their repo as real files: `base`, plus one overlay per scenario
 harness.py      CLI
 gate-baseline.json  known losses that `summary --gate` accepts
 results/        one small JSON per run; tracked in git as the saved evidence and for trend tracking. Treat as read-only.

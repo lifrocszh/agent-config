@@ -15,6 +15,7 @@ import pytest
 
 import coverage_graders as G
 import coverage_scenarios as C
+import hard
 import harness
 import simulated
 
@@ -128,6 +129,8 @@ def test_gate_lists_every_scenario_with_a_baseline():
             assert sc not in harness.GATE
         else:
             assert harness.GATE[sc][0] in spec["head"] and harness.BASE_ARM[sc] in spec["arms"]
+    for sc, spec in hard.SCENARIOS.items():
+        assert harness.GATE[sc][0] in harness.HEAD[sc] and harness.BASE_ARM[sc] in spec["arms"]
 
 
 def test_regrade_reads_the_skills_the_run_saw(tmp_path):
@@ -254,19 +257,24 @@ print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 1, "output
 ''' % sys.executable
 
 
-def stub_run(tmp_path, scenario, arms, reps=1):
+def start(tmp_path, code, scenario, arms, *options):
+    """`harness.py run` with `code` as the codex CLI."""
     (tmp_path / "bin").mkdir()
     stub = tmp_path / "bin/codex"
-    stub.write_text(STUB)
+    stub.write_text(code)
     stub.chmod(0o755)
     (tmp_path / "home/.codex").mkdir(parents=True)
-    (tmp_path / "home/.codex/auth.json").write_text("{}")  # the harness only checks that it exists
+    (tmp_path / "home/.codex/auth.json").write_text('{"access": "not-a-real-login"}')
     env = dict(os.environ, HOME=str(tmp_path / "home"), PATH=f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
                EVAL_WORK=str(tmp_path / "work"), EVAL_RESULTS=str(tmp_path / "results"))
-    r = subprocess.run([sys.executable, str(Path(harness.__file__)), "run", scenario, "--arms", arms, "--reps", str(reps), "--jobs", "4", "--model", "stub"],
+    r = subprocess.run([sys.executable, str(Path(harness.__file__)), "run", scenario, "--arms", arms, "--jobs", "4", "--model", "stub", *options],
                        env=env, capture_output=True, text=True)
+    return r, [json.loads(p.read_text()) for p in (tmp_path / "results").glob("*/*/*.json")]
+
+
+def stub_run(tmp_path, scenario, arms, reps=1):
+    r, recs = start(tmp_path, STUB, scenario, arms, "--reps", str(reps))
     assert r.returncode == 0, r.stdout + r.stderr
-    recs = [json.loads(p.read_text()) for p in (tmp_path / "results").glob("*/*/*.json")]
     assert len(recs) == len(arms.split(",")) * reps and all(x["model"] == "stub" and "GRADER_ERROR" not in x["metrics"] for x in recs)
     return {x["arm"]: x for x in recs}
 
@@ -292,3 +300,28 @@ def test_stub_triggers_skills(tmp_path):
     assert r["c15"]["triggered"] is False and r["c15"]["wrong_loaded"] == 1
     for p in (tmp_path / "work").glob("runs/*/trig/*/prompt.txt"):
         assert not [s for s in C.ALL_SKILLS if "$" + s in p.read_text()]
+
+
+@pytest.mark.parametrize("scenario", ["h5", "grill"])  # without and with a stand-in around the codex call
+def test_a_codex_failure_is_reported_and_saves_no_result(tmp_path, scenario):
+    code = """#!/bin/sh
+echo '{"type":"error","message":"model stub is not supported"}'
+echo 'key not-a-real-login has expired' >&2
+exit 1
+"""
+    r, recs = start(tmp_path, code, scenario, "base", "--reps", "2")
+    assert r.returncode == 1 and recs == []
+    assert r.stderr.count("model stub is not supported") == 2 and "has expired" in r.stderr and "not-a-real-login" not in r.stderr
+
+
+@pytest.mark.parametrize("end, options", [("sleep 30", ["--timeout", "3"]), ("exit 1", [])])
+def test_work_cut_short_is_still_graded(tmp_path, end, options):
+    code = f"""#!/bin/sh
+for a; do [ "$last" = --output-last-message ] && out=$a; last=$a; done
+echo '{{"file": "src/shop/cli.py", "line": 10, "issue": "bypasses the clock"}}' > "$out"
+echo '{{"type":"turn.completed","usage":{{"input_tokens":1,"output_tokens":1}}}}'
+{end}
+"""
+    r, recs = start(tmp_path, code, "h5", "base", *options)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [x["metrics"]["seeded_hit"] for x in recs] == [1]

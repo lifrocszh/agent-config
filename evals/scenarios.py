@@ -5,6 +5,8 @@ Levels: 1 = one skill vs baseline.  2 = a chain of skills, with ablations.  3 = 
 import json
 from pathlib import Path
 
+import hard
+
 PRE = ("You are a coding agent working in the git repository in the current directory. The user is not available: "
        "do not ask questions, make reasonable assumptions and state them. Leave finished work in the working tree (git writes are not available). "
        "Finish with a short plain-prose report: what you changed, the commands you ran and their results, and your assumptions.")
@@ -38,6 +40,7 @@ def prompt(sc, env, skills):
                'modify any file. Print each finding as its own JSON line: {"file": "<repo-relative path>", "line": <int>, '
                '"issue": "<one sentence>"}. Then one short summary paragraph.'),
         "f1": "Do these two tickets in order, one commit each.\n\n" + T_A + "\n\n" + T_B,
+        **hard.BODY,
     }[sc]
     p = PRE + "\n\n" + body
     if env == "bounded" and sc in ("s1", "uc1", "s2", "f1"):
@@ -68,6 +71,7 @@ SCENARIOS = {
     "f1": dict(level=3, title="Factory: two tickets (feature, then bug), environment x skills", fixture="f1", grader="f1",
                arms=arms({"prose-base": ("prose", []), "prose-chain": ("prose", FACTORY),
                           "bounded-base": ("bounded", []), "bounded-chain": ("bounded", FACTORY)}), tests=FACTORY),
+    **hard.SCENARIOS,
 }
 
 
@@ -234,6 +238,7 @@ def bad_f1(repo):
 ORACLES["f1"] = {"null": (null, lambda m: not m["hidden_all"]),
                  "gold": (gold_f1, lambda m: m["hidden_all"] and m["ticket_a_pass"] and m["ticket_b_pass"] and m["scope_violations"] == 0),
                  "bad": (bad_f1, lambda m: not m["ticket_b_pass"] and not m["ticket_a_pass"])}
+ORACLES.update(hard.ORACLES)
 
 # scenarios that need a stand-in, a trigger check or their own repo live in their own module
 from coverage_attacks import ATTACKS as _ATTACKS  # noqa: E402

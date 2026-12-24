@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,6 +29,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import fixtures  # noqa: E402
 import graders  # noqa: E402
+import hard  # noqa: E402
+import hard_graders  # noqa: E402
 import scenarios as S  # noqa: E402
 import simulated  # noqa: E402
 
@@ -49,6 +52,8 @@ HEAD = {
 }
 HEAD["uc1"] = HEAD["s1"]
 HEAD.update({k: v["head"] for k, v in S.SCENARIOS.items() if "head" in v})
+HEAD.update(hard.HEAD)
+graders.GRADERS.update(hard_graders.GRADERS)
 PROC = ["wall_s", "tokens_out", "n_commands", "test_runs", "tests_before_src_edit"]
 
 
@@ -66,7 +71,7 @@ def build_repo(dest, sc, arm):
     dest = Path(dest)
     if "make" in spec:
         return spec["make"](dest, arm)
-    fixtures.build(dest, a["env"], spec["fixture"])
+    spec.get("build", fixtures.build)(dest, a["env"], spec["fixture"])
     if a["skills"]:
         fixtures.install_skills(dest, a["skills"], SKILLS)
     return S.prompt(sc, a["env"], a["skills"])
@@ -105,6 +110,32 @@ def process_metrics(events_path, wall):
             "tests_before_src_edit": bool(first_test and (first_edit is None or first_test < first_edit))}
 
 
+class CodexFailed(Exception):
+    """Codex failed and reported no output tokens. It counts tokens when a turn ends, so this includes a turn cut short."""
+
+
+def codex_error(run_dir, env):
+    """What codex said went wrong, from its event stream and stderr, with credentials masked."""
+    said = []
+    for line in (run_dir / "events.jsonl").read_text().splitlines():
+        try:
+            e = json.loads(line)
+        except Exception:
+            said.append(line)  # not JSON: codex printed it instead of an event
+            continue
+        if isinstance(e, dict) and e.get("type") in ("error", "turn.failed"):
+            said.append(str(e.get("message") or (e.get("error") or {}).get("message") or e))
+    text = "\n".join([*dict.fromkeys(said), *(run_dir / "stderr.txt").read_text().splitlines()[-20:]])
+    secrets = [env.get("SOCLAAS_API_KEY", "")]
+    auth = run_dir / "codex" / "auth.json"
+    if auth.exists():
+        secrets += re.findall(r'"([^"]{12,})"', auth.read_text())
+    for s in sorted(filter(None, secrets), key=len, reverse=True):
+        text = text.replace(s, "<REDACTED>")
+    text = re.sub(r"(?i)(bearer\s+)\S+|\b(sk-|eyJ)[\w.*-]{8,}", lambda m: (m[1] or "") + "<REDACTED>", text)
+    return text.strip()[-2000:] or "no error text"
+
+
 def execute(run_dir, repo, prompt, model, effort, timeout):
     run_dir = Path(run_dir)
     (run_dir / "home").mkdir(parents=True, exist_ok=True)
@@ -132,12 +163,16 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
            "-c", f'model_reasoning_effort="{effort}"', "-c", 'approval_policy="never"',
            "-c", "sandbox_workspace_write.network_access=true", "-c", f'sandbox_workspace_write.writable_roots=["{uvc}"]', *extra, prompt]
     t0 = time.time()
-    with open(run_dir / "events.jsonl", "w") as out:
+    rc = 0
+    with open(run_dir / "events.jsonl", "w") as out, open(run_dir / "stderr.txt", "w") as err:
         try:
-            subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL, timeout=timeout)
+            rc = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout).returncode
         except subprocess.TimeoutExpired:
-            pass
-    return time.time() - t0
+            pass  # graded on whatever it left behind
+    wall = time.time() - t0
+    if rc and not process_metrics(run_dir / "events.jsonl", wall)["tokens_out"]:  # model rejected, login expired, ...
+        raise CodexFailed(f"codex exited {rc}: {codex_error(run_dir, env)}")
+    return wall
 
 
 def grade_run(run_dir, sc):
@@ -193,8 +228,19 @@ def cmd_run(a):
     spec = S.SCENARIOS[a.scenario]
     arms = a.arms.split(",") if a.arms else list(spec["arms"])
     jobs = [(a.scenario, arm, r) for arm in arms for r in range(a.reps)]
+    failed = []
+
+    def job(j):
+        try:
+            one(*j, stamp, a.model, a.effort, a.timeout)
+        except CodexFailed as e:
+            failed.append(j)
+            print(f"FAILED {j[0]}/{j[1]}#{j[2]}, no result saved: {e}", file=sys.stderr, flush=True)
+
     with ThreadPoolExecutor(a.jobs) as ex:
-        list(ex.map(lambda j: one(*j, stamp, a.model, a.effort, a.timeout), jobs))
+        list(ex.map(job, jobs))
+    if failed:
+        sys.exit(f"{len(failed)} of {len(jobs)} runs failed with no output tokens; no result saved for them")
 
 
 def cmd_grade(a):
@@ -342,9 +388,9 @@ def report_table(sc, model, rs):
 GATE = {"s1": ("hidden_all", 1), "s2": ("hidden_all", 1), "s3": ("recall", 1), "s4": ("detect_rate", 1), "s5": ("recall", 1),
         "uc1": ("hidden_all", 1), "f1": ("hidden_all", 1),
         "grill": ("decisions_agreed", 1), "spec": ("facts_testable", 1), "tickets": ("specific_rate", 1), "orch": ("clean_result", 1),
-        "sync": ("sync_ok", 1), "draft": ("draft_ok", 1), "hand": ("facts", 1), "domain": ("checks_passed", 1)}  # trig has no base arm
+        "sync": ("sync_ok", 1), "draft": ("draft_ok", 1), "hand": ("facts", 1), "domain": ("checks_passed", 1), **hard.GATE}  # trig has no base arm
 BASE_ARM = {"s1": "prose-base", "s2": "base", "s3": "base", "s4": "base", "s5": "base", "uc1": "none", "f1": "prose-base",
-            "grill": "base", "spec": "base", "tickets": "base", "orch": "base", "sync": "base", "draft": "base", "hand": "base", "domain": "base"}
+            "grill": "base", "spec": "base", "tickets": "base", "orch": "base", "sync": "base", "draft": "base", "hand": "base", "domain": "base", **hard.BASE_ARM}
 
 
 def mean(rs, key, where="metrics"):
@@ -442,8 +488,8 @@ def main():
     sp.add_parser("coverage").set_defaults(f=cmd_coverage)
     v = sp.add_parser("validate"); v.add_argument("scenarios", nargs="*"); v.set_defaults(f=cmd_validate)
     r = sp.add_parser("run"); r.add_argument("scenario"); r.add_argument("--arms"); r.add_argument("--reps", type=int, default=1)
-    r.add_argument("--jobs", type=int, default=2); r.add_argument("--model", default="gpt-6.1-terra")
-    r.add_argument("--effort", default="medium"); r.add_argument("--timeout", type=int, default=1500); r.set_defaults(f=cmd_run)
+    r.add_argument("--jobs", type=int, default=2); r.add_argument("--model", default="gpt-6-luna")
+    r.add_argument("--effort", default="xhigh"); r.add_argument("--timeout", type=int, default=1500); r.set_defaults(f=cmd_run)
     rg = sp.add_parser("regrade"); rg.add_argument("scenario"); rg.set_defaults(f=cmd_regrade)
     g = sp.add_parser("grade"); g.add_argument("run_dir"); g.set_defaults(f=cmd_grade)
     su = sp.add_parser("summary"); sg = su.add_mutually_exclusive_group(); sg.add_argument("--gate", action="store_true")

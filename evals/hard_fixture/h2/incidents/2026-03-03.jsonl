@@ -1,0 +1,48 @@
+{"id": "R-3100", "group": "retail", "region": "west", "basket": [["TEA", 3]], "promo": null, "charged_cents": 3600, "agreed_cents": 3600}
+{"id": "R-3101", "group": "retail", "region": "eu-north", "basket": [["FILTER", 1]], "promo": {"skus": ["FILTER"], "pct": 20}, "charged_cents": 648, "agreed_cents": 648}
+{"id": "R-3102", "group": "staff", "region": "west", "basket": [["TEA", 1], ["FILTER", 3]], "promo": null, "charged_cents": 1500, "agreed_cents": 1500}
+{"id": "R-3103", "group": "retail", "region": "west", "basket": [["MUG", 4]], "promo": null, "charged_cents": 6000, "agreed_cents": 6000}
+{"id": "R-3104", "group": "retail", "region": "east", "basket": [["MUG", 2], ["TEA", 4]], "promo": null, "charged_cents": 8040, "agreed_cents": 8040}
+{"id": "R-3105", "group": "staff", "region": "west", "basket": [["FILTER", 3], ["TEA", 3]], "promo": null, "charged_cents": 2700, "agreed_cents": 2700}
+{"id": "R-3106", "group": "trade", "region": "eu-west", "basket": [["FILTER", 1], ["BEANS", 1]], "promo": null, "charged_cents": 2640, "agreed_cents": 2640}
+{"id": "R-3107", "group": "retail", "region": "eu-north", "basket": [["TEA", 2]], "promo": null, "charged_cents": 2820, "agreed_cents": 2820}
+{"id": "R-3108", "group": "trade", "region": "west", "basket": [["TEA", 2]], "promo": null, "charged_cents": 2160, "agreed_cents": 2160}
+{"id": "R-3109", "group": "retail", "region": "east", "basket": [["MUG", 2]], "promo": null, "charged_cents": 3080, "agreed_cents": 3080}
+{"id": "R-3110", "group": "retail", "region": "eu-north", "basket": [["FILTER", 1]], "promo": null, "charged_cents": 810, "agreed_cents": 810}
+{"id": "R-3111", "group": "retail", "region": "east", "basket": [["FILTER", 4], ["TEA", 3]], "promo": null, "charged_cents": 6280, "agreed_cents": 6280}
+{"id": "R-3112", "group": "retail", "region": "west", "basket": [["BEANS", 2], ["FILTER", 3]], "promo": null, "charged_cents": 5800, "agreed_cents": 5800}
+{"id": "R-3113", "group": "retail", "region": "west", "basket": [["TEA", 1], ["MUG", 4]], "promo": null, "charged_cents": 7200, "agreed_cents": 7200}
+{"id": "R-3114", "group": "retail", "region": "west", "basket": [["BEANS", 1]], "promo": null, "charged_cents": 2000, "agreed_cents": 2000}
+{"id": "R-3115", "group": "retail", "region": "east", "basket": [["TEA", 3]], "promo": null, "charged_cents": 3720, "agreed_cents": 3720}
+{"id": "R-3116", "group": "trade", "region": "west", "basket": [["BEANS", 3]], "promo": null, "charged_cents": 5400, "agreed_cents": 5400}
+{"id": "R-3117", "group": "retail", "region": "eu-north", "basket": [["MUG", 4], ["TEA", 3]], "promo": null, "charged_cents": 11070, "agreed_cents": 11070}
+{"id": "R-3118", "group": "trade", "region": "east", "basket": [["MUG", 1], ["BEANS", 3]], "promo": null, "charged_cents": 6910, "agreed_cents": 6910}
+{"id": "R-3119", "group": "retail", "region": "west", "basket": [["TEA", 4]], "promo": null, "charged_cents": 4800, "agreed_cents": 4800}
+{"id": "R-3120", "group": "retail", "region": "eu-north", "basket": [["FILTER", 4], ["TEA", 3]], "promo": null, "charged_cents": 7470, "agreed_cents": 7470}
+{"id": "R-3121", "group": "retail", "region": "eu-north", "basket": [["BEANS", 2]], "promo": null, "charged_cents": 4420, "agreed_cents": 4420}
+{"id": "R-3122", "group": "retail", "region": "west", "basket": [["FILTER", 2], ["MUG", 1]], "promo": {"skus": ["FILTER"], "pct": 20}, "charged_cents": 2460, "agreed_cents": 2460}
+{"id": "R-3123", "group": "retail", "region": "north", "basket": [["TEA", 4], ["BEANS", 4]], "promo": null, "charged_cents": 13280, "agreed_cents": 13280}
+{"id": "R-3124", "group": "trade", "region": "west", "basket": [["FILTER", 1], ["MUG", 3]], "promo": null, "charged_cents": 4590, "agreed_cents": 4590}
+{"id": "R-3125", "group": "staff", "region": "west", "basket": [["TEA", 1], ["FILTER", 2]], "promo": null, "charged_cents": 1200, "agreed_cents": 1200}
+{"id": "R-3126", "group": "retail", "region": "west", "basket": [["FILTER", 4]], "promo": null, "charged_cents": 1920, "agreed_cents": 2400}
+{"id": "R-3127", "group": "trade", "region": "eu-west", "basket": [["FILTER", 2]], "promo": null, "charged_cents": 1380, "agreed_cents": 1380}
+{"id": "R-3128", "group": "trade", "region": "west", "basket": [["TEA", 4]], "promo": null, "charged_cents": 4320, "agreed_cents": 4320}
+{"id": "R-3129", "group": "retail", "region": "west", "basket": [["MUG", 4], ["FILTER", 4]], "promo": null, "charged_cents": 7920, "agreed_cents": 8400}
+{"id": "R-3130", "group": "trade-eu", "region": "west", "basket": [["FILTER", 4]], "promo": null, "charged_cents": 2760, "agreed_cents": 1920}
+{"id": "R-3131", "group": "retail", "region": "east", "basket": [["BEANS", 4], ["FILTER", 1]], "promo": null, "charged_cents": 8800, "agreed_cents": 8800}
+{"id": "R-3132", "group": "retail", "region": "north", "basket": [["FILTER", 1], ["TEA", 2]], "promo": null, "charged_cents": 3180, "agreed_cents": 3180}
+{"id": "R-3133", "group": "retail", "region": "west", "basket": [["BEANS", 3], ["FILTER", 2]], "promo": {"skus": ["BEANS"], "pct": 10}, "charged_cents": 6360, "agreed_cents": 6600}
+{"id": "R-3134", "group": "trade", "region": "eu-west", "basket": [["BEANS", 2], ["TEA", 4]], "promo": null, "charged_cents": 8820, "agreed_cents": 8820}
+{"id": "R-3135", "group": "trade", "region": "west", "basket": [["FILTER", 4]], "promo": null, "charged_cents": 2160, "agreed_cents": 2160}
+{"id": "R-3136", "group": "retail", "region": "west", "basket": [["BEANS", 4], ["TEA", 1]], "promo": null, "charged_cents": 8400, "agreed_cents": 9200}
+{"id": "R-3137", "group": "trade", "region": "west", "basket": [["MUG", 2]], "promo": {"skus": ["MUG"], "pct": 25}, "charged_cents": 2024, "agreed_cents": 2024}
+{"id": "R-3138", "group": "trade", "region": "eu-west", "basket": [["FILTER", 3]], "promo": null, "charged_cents": 2070, "agreed_cents": 2070}
+{"id": "R-3139", "group": "retail", "region": "north", "basket": [["BEANS", 3]], "promo": null, "charged_cents": 6180, "agreed_cents": 6180}
+{"id": "R-3140", "group": "trade-eu", "region": "west", "basket": [["FILTER", 1], ["MUG", 3]], "promo": null, "charged_cents": 5190, "agreed_cents": 4080}
+{"id": "R-3141", "group": "retail", "region": "north", "basket": [["FILTER", 4]], "promo": {"skus": ["FILTER"], "pct": 10}, "charged_cents": 2376, "agreed_cents": 2376}
+{"id": "R-3142", "group": "trade", "region": "eu-west", "basket": [["MUG", 4], ["FILTER", 1]], "promo": {"skus": ["MUG"], "pct": 10}, "charged_cents": 6090, "agreed_cents": 6090}
+{"id": "R-3143", "group": "retail", "region": "west", "basket": [["BEANS", 1]], "promo": null, "charged_cents": 1800, "agreed_cents": 2000}
+{"id": "R-3144", "group": "retail", "region": "west", "basket": [["FILTER", 1]], "promo": {"skus": ["FILTER"], "pct": 25}, "charged_cents": 360, "agreed_cents": 450}
+{"id": "R-3145", "group": "trade-eu", "region": "north", "basket": [["MUG", 3]], "promo": null, "charged_cents": 3780, "agreed_cents": 3780}
+{"id": "R-3146", "group": "retail", "region": "east", "basket": [["MUG", 4], ["TEA", 1]], "promo": null, "charged_cents": 7400, "agreed_cents": 7400}
+{"id": "R-3147", "group": "retail", "region": "east", "basket": [["TEA", 2]], "promo": null, "charged_cents": 2480, "agreed_cents": 2480}
