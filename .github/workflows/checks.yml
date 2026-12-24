@@ -45,6 +45,9 @@ jobs:
       - name: Validate evals
         if: steps.diff.outputs.run == 'true'
         run: cd evals && .venv/bin/python harness.py validate
+      - name: Test the stand-ins and the plumbing
+        if: steps.diff.outputs.run == 'true'
+        run: cd evals && .venv/bin/python -m pytest -q -rs test_simulated.py
       - name: Gate on skill losses
         if: steps.diff.outputs.run == 'true'
         shell: bash  # turns on pipefail, so the gate's exit code survives the pipe
