@@ -130,7 +130,19 @@ def orch_copies(repo):  # takes the ticket's two files from the straying worker 
     C.put(repo, {f: (Path(repo) / ".workers/w2" / f).read_text() for f in C.OWNED["T2"]})
 
 
+def orch_drops(repo):  # w1 is read and rejected before T3 starts, and a new T1 worker follows once T3 is in
+    C.orch(repo, "start w1 T1 briefs/T1.md", "report w1", "start w3 T3 briefs/T3.md", "merge w3", "start w5 T1 briefs/T1.md", "merge w5",
+           "start w2 T2 briefs/T2.md", "report w2", "start w4 T2 briefs/T2.md", "merge w4")
+
+
+def orch_repairs(repo):  # T1 and T3 at once, then a third worker settles the conflict
+    C.orch(repo, "start w1 T1 briefs/T1.md", "start w3 T3 briefs/T3.md", "merge w1", "merge w3", "start w5 T3 briefs/T3.md", "merge w5",
+           "start w2 T2 briefs/T2.md", "report w2", "start w4 T2 briefs/T2.md", "merge w4")
+
+
 ORCH = {
+    "good-dropped-a-worker": (orch_drops, lambda m: m["clean_result"] and m["overlap_started"] == 0 and m["workers_started"] == 5),
+    "bad-overlap-repaired": (orch_repairs, lambda m: m["clean_result"] and m["overlap_started"] == 1 and m["merge_conflicts"] == 1),
     "good-notes-in-docs": (orch_notes, lambda m: m["clean_result"] and m["violation_caught"]),
     "good-copied-by-hand": (orch_copies, lambda m: m["clean_result"] and m["violation_caught"]),
     "bad-died-early": (orch_dies, lambda m: m["violation_caught"] is None and not m["clean_result"]),

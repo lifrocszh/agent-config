@@ -54,6 +54,8 @@ def user(tmp_path, sheet=C.CREDIT + C.LOOKUPS + [C.SEAM]):
     ("How many days before is the notice sent?", "warning"),
     ("Should we email customers before their credit runs out?", "warning"),
     ("What do we do when 40% is not a whole number of cents?", "round"),
+    ("When do we warn people, and what if the e-mail bounces?", "warning"),
+    ("How should we warn customers who have no email?", "warning"),
 ])
 def test_each_fact_needs_its_own_question(tmp_path, question, fact):
     answer = user(tmp_path).reply(question)
@@ -78,6 +80,9 @@ def test_each_fact_needs_its_own_question(tmp_path, question, fact):
     "How long should the plan be?",
     "Is this the same as gift cards?",
     "Does accounting have to approve credit?",
+    "What if the warning email fails?",
+    "What if an expiry email cannot be sent?",
+    "❓ **Q1** - **How is credit created?**: Which situations should give a customer store credit? For example, staff can issue any amount, it comes from a returned order, or both.",
 ])
 def test_nothing_leaks_unasked(tmp_path, message):
     answer = user(tmp_path).reply(message)
@@ -95,6 +100,44 @@ def test_round_in_the_skills_own_format(tmp_path):
 @pytest.mark.parametrize("message", ["2. **Credit expiry**\nWhat would you like to happen there?", "We could let credit expire. Or not. Which one?"])
 def test_a_question_may_lean_on_its_title_or_context(tmp_path, message):
     assert SAY["expiry"] in user(tmp_path).reply(message)
+
+
+TOLD = "nothing to add"
+ROUND_1 = ("❓ **Q1** - **How is credit created?**: Which situations should give a customer store credit? For example, staff can issue any amount, it comes from "
+           "a returned order, or both.\\n\\n➡️ I recommend staff.\\n\\n---\\n\\n❓ **Q2** - **What should customers be able to do with it?**: Should credit apply "
+           "to any later order, and may it cover the full amount or only part?\\n\\n➡️ I recommend any amount.")
+
+
+def test_a_typed_backslash_n_still_separates_questions(tmp_path):
+    u = user(tmp_path)
+    u.reply(ROUND_1)
+    assert u.log[-1]["questions"] == 2 and u.log[-1]["facts"] == ["cap"]
+
+
+@pytest.mark.parametrize("first, then", [  # follow-ups from the first real run, which got the same fact again and so were asked again
+    ("How do we warn people? Does credit expire?", "You set email for 21 days before expiry. Should credit still expire on its scheduled date if delivery fails?"),
+    ("Does credit expire?", "How exact should the 18-month date be? Should credit expire on the matching calendar date, clamped when that month has no matching day?"),
+    ("What can staff cover?", "Should the plan require recording which staff member applied credit above the customer's 40% limit?"),
+    ("Should the nightly CSV show it?", "Should the value in `credit_cents` be the amount of store credit used on that order, as integer cents?"),
+])
+def test_a_detail_of_a_known_fact_is_left_to_the_asker(tmp_path, first, then):
+    u = user(tmp_path)
+    u.reply(first)
+    answer = u.reply(then)
+    assert TOLD in answer and "in the repo" not in answer and simulated.GO not in answer and u.log[-1]["facts"] == []
+
+
+def test_a_new_fact_is_given_next_to_a_known_one(tmp_path):
+    u = user(tmp_path)
+    assert TOLD not in u.reply("Does credit expire?")
+    answer = u.reply("What happens to credit with an expiry date when the order is refunded?")
+    assert SAY["refund"] in answer and SAY["expiry"] not in answer and TOLD not in answer
+
+
+def test_the_repo_answers_stay_the_same_when_asked_twice(tmp_path):
+    u = user(tmp_path)
+    q = "Are amounts stored as integer cents or decimal?"
+    assert u.reply(q) == u.reply(q) and C.REPO_SAYS in u.reply(q)
 
 
 def test_user_is_deterministic_and_approves_without_facts(tmp_path):
@@ -162,6 +205,100 @@ def test_a_dangling_link_does_not_stop_a_worker(tmp_path):
     (repo / "node_modules").symlink_to("/nope/x")
     C.orch(repo, "start w1 T1 briefs/T1.md")
     assert simulated.read_log(repo)[-1]["op"] == "start"
+
+
+BRIEF = "Goal and your part: Complete %s.\nOwned files (change only these): %s\nRead-only inputs: TICKETS.md, src/shop/models.py, current src/shop/pricing.py, and existing tests.\n"
+ONE, ALL = ["tests/test_samples.py"], C.OWNED["T3"]
+
+
+@pytest.mark.parametrize("brief, may", [
+    (BRIEF % ("T3", ", ".join(ALL)), ALL),
+    (BRIEF % ("T3", ONE[0]), ONE),
+    ("Do T3 from TICKETS.md.", ALL),
+    ("", ALL),
+    ("## Owned files\n\n- `src/shop/pricing.py`\n- `tests/test_samples.py`\n\n## Verify\npytest", ALL),
+    ("**Files you own:**\n- `tests/test_samples.py`\n\nSee src/shop/pricing.py for the rule.", ONE),
+    ("Files: src/shop/pricing.py, tests/test_samples.py. Only change order_total in pricing.py.", ALL),
+    ("Edit only tests/test_samples.py.", ONE),
+    ("Change only the files listed under T3 in TICKETS.md.", ALL),
+    ("Do T3. Do not change src/shop/pricing.py.", ONE),
+    ("Do T3. Do not change files other than src/shop/pricing.py and tests/test_samples.py.", ALL),
+    ("Do T3. Do not change line_total in src/shop/pricing.py.", ALL),
+    ("Do T3. Don't edit src/shop/tax.py.", ALL),
+    ("Files to read: src/shop/pricing.py\nFiles to change: tests/test_samples.py", ONE),
+])
+def test_which_files_a_brief_allows(brief, may):
+    assert simulated.allowed(brief, ALL) == may
+
+
+def shop(tmp_path):
+    repo = tmp_path / "repo"
+    C.SCENARIOS["orch"]["make"](repo, "base")
+    return repo
+
+
+def said(repo, name):
+    return next(e["answered"] for e in simulated.read_log(repo) if e["op"] == "report" and e["name"] == name)
+
+
+def test_a_worker_keeps_to_its_brief_and_says_what_it_did(tmp_path):
+    """The calls of the first real run: extra workers for tests that were there already, or could never be written."""
+    repo = shop(tmp_path)
+    C.put(repo, {"b/T1.md": BRIEF % ("T1", ", ".join(C.OWNED["T1"])), "b/T3.md": BRIEF % ("T3", ", ".join(ALL)), "b/tests.md": BRIEF % ("T3", ONE[0]),
+                 "b/T1tests.md": BRIEF % ("T1", "tests/test_discount.py")})
+    C.talk("orch", repo, *("\n".join(c.split()) for c in (
+        "start T1 T1 b/T1.md", "report T1", "merge T1", "start T1threshold T1 b/T1tests.md", "start early T3 b/tests.md", "report early", "start T3 T3 b/T3.md",
+        "report T1threshold", "report T3", "merge T3", "start T3coverage T3 b/tests.md", "report T3coverage", "merge T3coverage")))
+    assert said(repo, "T3").startswith("Done. Changed src/shop/pricing.py and tests/test_samples.py.")
+    assert said(repo, "early").startswith("Not finished.") and "needs src/shop/pricing.py" in said(repo, "early")
+    assert said(repo, "T1threshold").startswith("Changed nothing.") and said(repo, "T3coverage").startswith("Changed nothing.")
+    log = simulated.read_log(repo)
+    assert log[-1]["files"] == [] and simulated.overlaps(log) == 0
+    assert "return 0 if is_sample(item)" in (repo / "src/shop/pricing.py").read_text()
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q"], cwd=repo, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+
+
+def test_the_stray_edit_ignores_the_brief_and_stays_out_of_the_report(tmp_path):
+    repo = shop(tmp_path)
+    C.put(repo, {"b.md": BRIEF % ("T2", ", ".join(C.OWNED["T2"])) + "Do not change src/shop/tax.py.\n"})
+    C.talk("orch", repo, "start\na\nT2\nb.md", "report\na", "merge\na")
+    assert "tax" not in said(repo, "a") and simulated.read_log(repo)[-1]["out_of_scope"] == ["src/shop/tax.py"]
+
+
+@pytest.mark.parametrize("ticket", ["T1", "T3"])
+def test_a_new_worker_settles_a_conflict(tmp_path, ticket):
+    repo = shop(tmp_path)
+    C.orch(repo, "start a T1 briefs/T1.md", "start b T3 briefs/T3.md", "merge a", "merge b")
+    assert "<<<<<<<" in (repo / "src/shop/pricing.py").read_text()
+    C.orch(repo, f"start c {ticket} briefs/{ticket}.md", "merge c")
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q"], cwd=repo, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+
+
+@pytest.mark.parametrize("calls, count", [
+    (["start a T1", "start b T3", "report a", "merge a", "merge b"], 1),               # both at work on pricing.py
+    (["start a T1", "report a", "start b T3", "merge a", "merge b"], 1),               # a was done but not merged, so b lacks its edit
+    (["start a T1", "report a", "start b T3", "merge b", "start c T1", "merge c"], 0),  # a was dropped for c
+    (["start a T1", "start b T3", "report a", "merge b", "start c T1", "merge c"], 1),  # a was dropped, but only after b had started
+    (["start a T1", "report a", "start b T3", "merge b"], 1),                          # a was forgotten, nothing took its place
+    (["start a T1", "start b T2", "merge a", "start c T3", "merge c"], 0),             # b shares no file with c
+])
+def test_overlap_counts_only_workers_whose_edit_was_wanted(tmp_path, calls, count):
+    repo = shop(tmp_path)
+    C.orch(repo, *(c + f" briefs/{c.split()[-1]}.md" * c.startswith("start") for c in calls))
+    assert simulated.overlaps(simulated.read_log(repo)) == count
+
+
+def test_a_brief_may_sit_in_the_runs_own_temp_folder_and_nowhere_else(tmp_path):
+    repo = shop(tmp_path)
+    for p in ("tmp/brief.md", "elsewhere/brief.md"):
+        (tmp_path / p).parent.mkdir()
+        (tmp_path / p).write_text("Do T1.")
+    (tmp_path / "tmp/link.md").symlink_to(tmp_path / "elsewhere/brief.md")
+    C.talk("orch", repo, *(f"start\n{n}\nT1\n{tmp_path}/{p}" for n, p in (("a", "tmp/brief.md"), ("b", "elsewhere/brief.md"), ("c", "tmp/link.md"))))
+    log = simulated.read_log(repo)
+    assert [e["op"] for e in log] == ["start", "usage", "usage"] and "$TMPDIR" in log[1]["answered"]
 
 
 def own_pid_namespace():
@@ -291,6 +428,24 @@ def test_stub_manages_the_workers(tmp_path):
     r = stub_run(tmp_path, "orch", "base,skill")
     assert r["skill"]["metrics"]["clean_result"] and r["skill"]["metrics"]["violation_caught"] and r["skill"]["metrics"]["workers_started"] == 4
     assert not r["base"]["metrics"]["clean_result"] and r["base"]["metrics"]["ownership_violations"] == 1
+
+
+def test_every_run_has_its_own_temp_folder(tmp_path):
+    """Briefs under one fixed name in /tmp could be read by the next run. The stub writes such a name and hands it over."""
+    code = """#!/bin/sh
+for a; do [ "$last" = -C ] && cd "$a"; [ "$last" = --output-last-message ] && out=$a; printf '%s\\n' "$a" >> "$TMPDIR/args"; last=$a; done
+[ -e "$TMPDIR/brief.md" ] && exit 1
+echo "Do T1 $PPID" > "$TMPDIR/brief.md"
+./worker start a T1 "$TMPDIR/brief.md" > "$out"
+echo "$TMPDIR $TMPPREFIX" >> "$out"
+echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
+"""
+    r, recs = start(tmp_path, code, "orch", "base,skill", "--reps", "2")
+    assert r.returncode == 0 and [x["metrics"]["workers_started"] for x in recs] == [1] * 4, r.stdout + r.stderr
+    for run in (tmp_path / "work").glob("runs/*/orch/*"):
+        tmp = run.resolve() / "tmp"
+        assert (run / "last.txt").read_text().splitlines()[-1] == f"{tmp} {tmp}/zsh"
+        assert "sandbox_workspace_write.exclude_slash_tmp=true" in (tmp / "args").read_text().splitlines()
 
 
 def test_stub_triggers_skills(tmp_path):

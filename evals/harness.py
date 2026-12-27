@@ -142,7 +142,14 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
     ch = run_dir / "codex"
     ch.mkdir(exist_ok=True)
     uvc = str(Path("~/.cache/uv").expanduser())
-    env = dict(os.environ, HOME=str(run_dir / "home"), CODEX_HOME=str(ch), UV_CACHE_DIR=uvc)
+    # /tmp is shared by all runs, so a run gets its own temp folder and cannot write to /tmp. zsh ignores TMPDIR: without
+    # TMPPREFIX it would still use /tmp for every here-document, and fail.
+    tmp = run_dir.resolve() / "tmp"
+    tmp.mkdir(exist_ok=True)
+    env = dict(os.environ, HOME=str(run_dir / "home"), CODEX_HOME=str(ch), UV_CACHE_DIR=uvc, TMPDIR=str(tmp), TMPPREFIX=str(tmp / "zsh"))
+    roots = [uvc]
+    if sys.platform == "darwin":  # a bare `mktemp` uses the user's temp folder whatever TMPDIR says; its names are random
+        roots += filter(None, [os.confstr(65537)])  # _CS_DARWIN_USER_TEMP_DIR
     if model == "x-test-2":  # the cheap worker route used by task-orchestrator: clean config, key read from the user's env file
         src = Path("~/.codex/soclaas.config.toml").expanduser().read_text()
         base = next(l for l in src.splitlines() if l.startswith("base_url"))
@@ -161,7 +168,8 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
     cmd = [CODEX, "exec", "-C", str(repo), "-m", model, "-s", "workspace-write", "--skip-git-repo-check", "--ephemeral", "--json",
            "--output-last-message", str(run_dir / "last.txt"),
            "-c", f'model_reasoning_effort="{effort}"', "-c", 'approval_policy="never"',
-           "-c", "sandbox_workspace_write.network_access=true", "-c", f'sandbox_workspace_write.writable_roots=["{uvc}"]', *extra, prompt]
+           "-c", "sandbox_workspace_write.network_access=true", "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
+           "-c", f"sandbox_workspace_write.writable_roots={json.dumps(roots)}", *extra, prompt]
     t0 = time.time()
     rc = 0
     with open(run_dir / "events.jsonl", "w") as out, open(run_dir / "stderr.txt", "w") as err:

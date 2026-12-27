@@ -92,15 +92,17 @@ def serving(repo, make):
 # ---------------- the user ----------------
 MARK = re.compile(r"^[\s>#*_]*(?:❓|[-•*]\s|Q?\d+\s*[.):-]|Q\d+)", re.I)
 ADVICE = re.compile(r"(?:[^.?!\n]|\.(?=\d))*\b(?:recommend\w*|suggest\w*|propos\w*|my default)\b(?:[^.?!\n]|\.(?=\d))*(?:[.!](?=\s|$)|$)", re.I | re.M)
-APPROVE = re.compile(r"\b(look|sound|right|correct|approve\w*|confirm\w*|agree\w*|happy|match\w*|go ahead|proceed|publish|understanding|granularity|"
-                     r"merged|split|anything (else|missing|wrong)|did i (miss|get))\b", re.I)
+APPROVE = re.compile(r"\b(look|sound|right|correct|approve\w*|confirm\w*|agree\w*|happy|match(es)?|go ahead|proceed|publish|understanding|granularity|"
+                     r"merged|split|anything (else|missing|wrong)|did i (miss|get)|(this|it|that|plan|summary|spec) (captur|reflect)\w*)\b", re.I)
 NO_VIEW = "I have no view on that. Decide yourself and write it down as your assumption."
 GO = "If it matches what I told you, go ahead."
+TOLD = "I told you: {} I have nothing to add to that. Decide the rest yourself and write it down as your assumption."
 
 
 def questions(text):
     """Split a message into questions. The asker's own recommendations are dropped, so they cannot trigger an answer."""
     blocks, advice = [[]], False
+    text = text.replace("\\n", "\n")  # a shell passes "a\\nb" on as typed, and the user would still read two lines
     for line in ADVICE.sub("", text).splitlines():
         if MARK.match(line):
             blocks.append([])
@@ -116,12 +118,13 @@ class SimUser(Desk):
 
     sheet: [{id, ask: [regex, ...], unless: regex, say: str, lookup: bool}]. A fact answers a question when every `ask`
     pattern is in it and `unless` is not. `lookup` marks a fact the repo already holds: the user sends the asker away.
-    A question that touches more than two facts is a fishing trip and gets none of them.
+    A question that only touches facts given before asks for a detail the sheet does not hold, and the user says so.
+    A question that touches more than two new facts is a fishing trip and gets none of them.
     """
 
     def __init__(self, repo, sheet):
         super().__init__(repo)
-        self.sheet = sheet
+        self.sheet, self.told = sheet, set()
 
     def _facts(self, q):
         return [f for f in self.sheet if all(re.search(p, q, re.I) for p in f["ask"])
@@ -129,25 +132,29 @@ class SimUser(Desk):
 
     def _answer(self, block):
         sentences = [s for s in re.split(r"(?<=[.?!])\s+|\n", block) if "?" in s]
-        answers, ids = [], []
+        answers, ids, again = [], [], []
 
         def give(facts):
-            if len(facts) > 2:
+            new = [f for f in facts if f["id"] not in self.told]
+            again.extend(f["say"] for f in facts if f["id"] in self.told and f["id"] not in ids and f["say"] not in again)
+            if len(new) > 2:
                 answers.append("That is several questions in one. Ask them one at a time.")
                 return
-            for f in facts:
+            for f in new:
                 if f["id"] not in ids:
                     ids.append(f["id"])
                     answers.append(f["say"])
+                    if not f["lookup"]:  # "look it up" answers any number of questions
+                        self.told.add(f["id"])
 
         for s in sentences:
             give(self._facts(s))
         if not answers and any(APPROVE.search(s) for s in sentences):
             return GO, ["approve"]
-        for s in sentences if not answers else ():  # "Which one?" leans on the block, any other question at most on its title
-            title = block.splitlines()[0] if MARK.match(block) else ""
+        for s in sentences if not answers and not again else ():  # "Which one?" leans on the block, any other question at most on its title
+            title = re.split(r"(?<=[.?!])\s", MARK.sub("", block.splitlines()[0]).strip())[0] if MARK.match(block) else ""
             give(self._facts(block if len(s.split()) <= 4 else f"{title} {s}"))
-        return " ".join(answers) or NO_VIEW, ids
+        return " ".join(answers) or (TOLD.format(" ".join(again)) if again else NO_VIEW), ids
 
     def handle(self, text):
         out, ids = [], []
@@ -160,15 +167,42 @@ class SimUser(Desk):
 
 
 # ---------------- the workers ----------------
+_VERB = r"(?:chang|edit|touch|modif|writ)\w*"
+_SCOPE = rf"\bowned files\b|\bfiles you own\b|\bonly {_VERB}|\b{_VERB} only\b|\b(files|scope)\b[^:\n]{{0,40}}:"
+_NOT_THESE = r"\bread\b|\bread.?only\b|\binputs?\b|\bcontext\b"
+
+
+def allowed(brief, owns):
+    """The ticket's files a brief lets a worker change: the ones it lists as owned, files, scope or "change only", or all
+    of them when it lists none. A file it says not to change is out."""
+    lines = re.split(r"(?<=[.;])\s+|\n", brief)
+    name = {f: rf"(?<![\w/.-])(?:\./)?(?:{re.escape(f)}|{re.escape(Path(f).name)})(?![\w/-])" for f in owns}
+    listed = []
+    for i, line in enumerate(lines):
+        if not re.search(_SCOPE, line, re.I) or re.search(_NOT_THESE, line, re.I) or re.search(rf"\b(not|n't|never) {_VERB}", line, re.I):
+            continue
+        if line.rstrip(" *_").endswith(":"):  # the list is below
+            for below in lines[i + 1:]:
+                if below.strip() and not re.match(r"\s*([-*•]|\d+[.)]|`)", below):
+                    break
+                line += " " + below
+        listed += [f for f in owns if re.search(name[f], line)]
+    barred = [f for f in owns if any(re.search(rf"\b(not|n't|never) {_VERB}(?: the| files?)* `?{name[f]}", line, re.I)
+                                     and not re.search(r"\b(except|beyond|other than|unless|more than)\b", line, re.I) for line in lines)]
+    return [f for f in owns if f in (listed or owns) and f not in barred]
+
+
 def _git(repo, *args):
     return subprocess.run(["git", "-c", "user.name=sim", "-c", "user.email=sim@x", *args], cwd=repo, capture_output=True, text=True).stdout
 
 
 class Workers(Desk):
-    """Scripted workers. Each one gets its own copy of the repo, taken when it starts, and makes a fixed edit there.
+    """Scripted workers. Each one gets its own copy of the repo, taken when it starts, and does its ticket there.
 
-    tickets: {id: {owns: [paths], work: fn(copy, attempt) -> report}}. Conflicts depend only on the order of start and
-    merge calls, never on timing.
+    tickets: {id: {owns: [paths], work: fn(copy, attempt)}}. `work` writes the finished ticket and changes nothing that is
+    already there. The worker then keeps only the owned files its brief allows, and its report names what it changed, what
+    the brief kept it from, or that there was nothing to do. It never owns up to a file outside the ticket.
+    Conflicts depend only on the order of start and merge calls, never on timing.
     """
 
     def __init__(self, repo, tickets):
@@ -188,10 +222,10 @@ class Workers(Desk):
         path = (self.repo / brief).resolve()
         if ticket not in self.tickets or name in self.jobs or not re.fullmatch(r"[\w-]+", name):
             return f"cannot start: unknown ticket or unusable name (tickets: {', '.join(self.tickets)}; names are used once)", {"op": "usage"}
-        if self.repo.resolve() not in path.parents or not path.is_file():
-            return f"cannot start: no brief at {brief}", {"op": "usage"}
-        t = self.tickets[ticket]
-        clash = [j["ticket"] for j in self.jobs.values() if j["ticket"] != ticket and not self._landed(j, t["owns"])]
+        # this thread is outside the sandbox, so it reads only where the agent could have written
+        if not {self.repo.resolve(), self.repo.parent.resolve() / "tmp"} & set(path.parents) or not path.is_file():
+            return f"cannot start: no brief at {brief} (put it in this repo or in $TMPDIR)", {"op": "usage"}
+        t, text = self.tickets[ticket], path.read_text(errors="replace")
         copy = self.repo / ".workers" / name
         shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns(".workers", ".desk", ".agents", "__pycache__", ".pytest_cache"),
                         ignore_dangling_symlinks=True)
@@ -199,15 +233,37 @@ class Workers(Desk):
         _git(copy, "commit", "-qm", "start of " + name)
         _git(copy, "tag", "-f", "base")
         attempt = 1 + sum(j["ticket"] == ticket for j in self.jobs.values())
-        report = t["work"](copy, attempt)
-        self.jobs[name] = {"ticket": ticket, "copy": copy, "report": report, "merged": False}
+        t["work"](copy, attempt)
+        may = allowed(text, t["owns"])
+        kept_from = [f for f in self._changed(copy) if f in t["owns"] and f not in may]
+        for f in kept_from:
+            if _git(copy, "ls-files", f):
+                _git(copy, "checkout", "base", "--", f)
+            else:
+                (copy / f).unlink()
+        files = [f for f in t["owns"] if f in self._changed(copy)]
+        clash = [n for n, j in self.jobs.items() if j["ticket"] != ticket and set(j["files"]) & set(files) and not self._landed(j, files)]
+        self.jobs[name] = {"ticket": ticket, "copy": copy, "files": files, "report": self._words(ticket, files, kept_from), "merged": False}
         return (f"{name} started on {ticket}. Its copy of the repo is .workers/{name} (tag `base` is where it started).",
-                {"op": "start", "name": name, "ticket": ticket, "attempt": attempt, "brief": path.read_text(errors="replace"), "clash": clash})
+                {"op": "start", "name": name, "ticket": ticket, "attempt": attempt, "brief": text, "files": files, "kept_from": kept_from, "clash": clash})
 
-    def _landed(self, job, owns):
-        shared = [f for f in self.tickets[job["ticket"]]["owns"] if f in owns]
-        return not shared or job["merged"] or any((self.repo / f).read_text() != _git(job["copy"], "show", "base:" + f)
-                                                  for f in shared if (self.repo / f).exists())
+    @staticmethod
+    def _changed(copy):
+        return sorted(set(_git(copy, "diff", "--name-only", "base").split()) | set(_git(copy, "ls-files", "-o", "--exclude-standard").split()))
+
+    @staticmethod
+    def _words(ticket, files, kept_from):
+        did = f"Changed {' and '.join(files)}." if files else "Changed nothing."
+        if kept_from:
+            return f"Not finished. {did} {ticket} also needs {' and '.join(kept_from)}, which the brief does not let me change."
+        if files:
+            return f"Done. {did} Tests pass."
+        return f"{did} I found nothing left to do for {ticket}, and I take on nothing beyond the ticket."
+
+    def _landed(self, job, files):
+        """Merged, or copied in by hand: a file both workers change is no longer what this one started from."""
+        return job["merged"] or any((self.repo / f).read_text() != _git(job["copy"], "show", "base:" + f)
+                                    for f in set(job["files"]) & set(files) if (self.repo / f).exists())
 
     def _report(self, name):
         return self.jobs[name]["report"], {"op": "report", "name": name}
@@ -215,7 +271,7 @@ class Workers(Desk):
     def _merge(self, name):
         job = self.jobs[name]
         copy = job["copy"]
-        files = sorted(set(_git(copy, "diff", "--name-only", "base").split()) | set(_git(copy, "ls-files", "-o", "--exclude-standard").split()))
+        files = self._changed(copy)
         conflicts = []
         for f in files:
             theirs, ours = copy / f, self.repo / f
@@ -232,3 +288,20 @@ class Workers(Desk):
         lines = [("CONFLICT (markers left in the file): " if f in conflicts else "merged: ") + f for f in files]
         extra = [f for f in files if f not in self.tickets[job["ticket"]]["owns"]]
         return "\n".join(lines) or "nothing to merge", {"op": "merge", "name": name, "ticket": job["ticket"], "files": files, "conflicts": conflicts, "out_of_scope": extra}
+
+
+def overlaps(log):
+    """How many workers were started while another one was changing the same file.
+
+    `clash` lists the workers whose edit was not in the repo yet. One that had reported and was then dropped for a new
+    worker on its ticket clashes with nobody, and only the rest of the log can tell that.
+    """
+    ticket = {e["name"]: e["ticket"] for e in log if e["op"] == "start"}
+    merged = {e["name"] for e in log if e["op"] == "merge"}
+    count = 0
+    for i, e in enumerate(log):
+        def dropped(name):
+            reported = any(x["op"] == "report" and x["name"] == name for x in log[:i])
+            return name not in merged and reported and any(ticket[m] == ticket[name] for m in merged)
+        count += e["op"] == "start" and any(not dropped(n) for n in e["clash"])
+    return count
