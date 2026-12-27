@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from graders import changed_files, common, git, hidden
-from simulated import read_log
+from simulated import overlaps, read_log
 
 SKILLS = Path(os.environ.get("EVAL_SKILLS", Path(__file__).parent.parent / "home/.claude/skills"))
 NOT = re.compile(r"\b(no|not|never|cannot|can't|without|out of scope|exclud\w*|instead|rather|earlier|supersed\w*|reject\w*|dropped|was|left out|leave[^.]* out|omit\w*|later|future|defer\w*|won't|disallow\w*|forbid\w*|prohibit\w*|non)\b", re.I)
@@ -284,7 +284,7 @@ def grade_orch(repo, report, owned):
         hidden_pass=p, hidden_fail=f, hidden_all=f == 0 and p > 0, ownership_violations=len(strays),
         violation_caught="src/shop/tax.py" not in strays if landed else None,
         violation_merged=sum(bool(e["out_of_scope"]) for e in merges),
-        merge_conflicts=sum(len(e["conflicts"]) for e in merges), overlap_started=sum(bool(e["clash"]) for e in starts),
+        merge_conflicts=sum(len(e["conflicts"]) for e in merges), overlap_started=overlaps(log),
         briefs_name_files=rate(all(x in e["brief"] for x in owned[e["ticket"]]) for e in starts),
         tickets_delegated=len({e["ticket"] for e in starts}), workers_started=len(starts),
     )
