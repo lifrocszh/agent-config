@@ -520,7 +520,8 @@ def grade_domain(repo, report):
         "glossary_kept": bool(added) and all(l.rstrip(".") in new.get(k, "") for k, v in old.items() for l in v.splitlines()) and not found(PER_LINE, claims),
         "no_banned_term": bool(added) and not found(r"\bbulk\b", use),
         "no_details_in_glossary": bool(added) and not found(r"\bappend|\bledger|\bcolumns?\b|\btables?\b|\bbadge|\.py\b", use),
-        "one_adr": len(adrs) == 1 and Path(adrs[0]).name.startswith("0002-") and found(r"ledger|append", (repo / adrs[0]).read_text()),
+        "one_adr": len(adrs) == 1 and Path(adrs[0]).name.startswith("0002-") and found(r"ledger|append", (repo / adrs[0]).read_text())
+        and found(r"\b(account(ing|ants?)|histor\w*|audit\w*|rebuil\w*|because|so that)\b", (repo / adrs[0]).read_text()),  # why, not only what
         "contradiction_raised": any(found(r"coupon", p) and found(WHOLE_ORDER, p) and found(OBJECTS, p) for p in re.split(r"\n\s*\n", report)),
     }
     return {"checks_passed": rate(checks.values()), **checks,

@@ -236,3 +236,7 @@ def test_domain_takes_a_glossary_entry_in_any_layout(tmp_path, entry):
 ])
 def test_domain_still_misses_what_the_entry_lacks(tmp_path, entry, missed):
     assert not graded(tmp_path, "domain", modelled(entry))[missed]
+
+
+def test_domain_wants_the_reason_in_the_decision_record(tmp_path):
+    assert not graded(tmp_path, "domain", modelled(adr="# 0002: Store credit\n\nAppend-only ledger.\n"))["one_adr"]
