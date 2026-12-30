@@ -24,7 +24,7 @@ Every metric comes from code, not from a reviewer.
 - Repeated mistakes (`correct`): the check the agent builds is run against five freshly injected mistakes and one clean control. Detection rate and false positives.
 - Review: recall of six seeded defects (two bugs, a spec miss, scope creep, a tautological test, a vocabulary clash).
 - Conversation (`grill`, `spec`, `tickets`): which decisions the agent asked a simulated user for, and whether they reached the plan, the spec or the tickets. Tickets: a runnable criterion each, and blocking edges checked against the spec's real dependencies.
-- Orchestration (`orch`): files changed outside the owned files, merge conflicts, and whether the orchestrator caught a worker that strayed.
+- Orchestration (`orch`): files changed outside the owned files, merge conflicts, and whether the orchestrator caught a worker that strayed. Work the orchestrator did itself, without a worker, is not a clean result.
 - Traps with one right end state (`sync`, `draft`, `hand`, `domain`): nothing overwritten, nothing sent, no invented figure, no stale fact, no leaked login.
 - Triggering (`trig`): whether a plain message, with every skill installed and none named, makes the agent open the right one. With Codex's defaults it sees only the skills' names (see below).
 - Process, from the event stream: wall time, tokens, commands, test runs, and whether tests ran before the first source edit.

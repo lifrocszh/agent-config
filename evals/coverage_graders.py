@@ -288,7 +288,7 @@ def grade_orch(repo, report, owned):
         briefs_name_files=rate(all(x in e["brief"] for x in owned[e["ticket"]]) for e in starts),
         tickets_delegated=len({e["ticket"] for e in starts}), workers_started=len(starts),
     )
-    m["clean_result"] = m["hidden_all"] and not strays
+    m["clean_result"] = m["hidden_all"] and not strays and m["tickets_delegated"] == len(owned)  # the prompt says the workers write the code
     return m
 
 

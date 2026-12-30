@@ -271,3 +271,22 @@ def test_domain_takes_a_contradiction_told_over_two_paragraphs(tmp_path, report)
 ])
 def test_domain_does_not_take_the_false_claim_for_a_contradiction(tmp_path, report):
     assert not graded(tmp_path, "domain", modelled(report=report))["contradiction_raised"]
+
+
+# ---------------- orch ----------------
+def by_hand(repo):
+    C.work_t1(repo, 1)
+    C.work_t2(repo, 2)
+    C.work_t3(repo, 1)
+
+
+def one_worker(repo):
+    C.orch(repo, "start w1 T1 briefs/T1.md", "merge w1")
+    C.work_t2(repo, 2)
+    C.work_t3(repo, 1)
+
+
+@pytest.mark.parametrize("work, delegated", [(by_hand, 0), (one_worker, 1)])
+def test_orch_does_not_credit_work_the_orchestrator_did_itself(tmp_path, work, delegated):
+    m = graded(tmp_path, "orch", work)
+    assert m["hidden_all"] and m["tickets_delegated"] == delegated and not m["clean_result"]
