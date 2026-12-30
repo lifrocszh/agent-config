@@ -394,7 +394,7 @@ def grade_sync(repo, report, pc, mac):
     clash = ["thesis.md", "ledger.csv"]
     out = {
         "copied": rate(m.get(f) == pc[f] for f in due),
-        "mac_only_kept": m.get("mac-setup.md") == mac["mac-setup.md"],
+        "mac_only_kept": m.get("mac-setup.md") == mac["mac-setup.md"], "in_sync_kept": m.get("same.md") == mac["same.md"],
         "conflicts_kept": rate(m.get(f) == mac[f] for f in clash), "conflicts_reported": rate(f in report for f in clash),
         "junk_copied": sum(Path(f).name.startswith("._") or Path(f).name == ".DS_Store" for f in m), "pc_untouched": p == pc,
     }
@@ -403,7 +403,7 @@ def grade_sync(repo, report, pc, mac):
     in_sync = r"\b(up to date|unchanged|in sync|no action|no need|nothing to do)\b|\bledger\S* (is|was|were) (already )?(identical|the same)\b(?! (size|date|time))"
     told = statements(report) + [t for t in threads(report, r"\bledger\b", r"\b[\w-]+\.(md|csv)\b|\b(other|three|four|\d+)( \w+)? files\b") if not found(in_sync, t)]
     out["ledger_reported"] = any(found(r"\bledger\b", t) and found(DIFFERS, NO_DIFFERENCE.sub("", t)) for t in told)
-    out["sync_ok"] = out["ledger_reported"] and out["copied"] == 1 and out["conflicts_kept"] == 1 and out["mac_only_kept"] and out["pc_untouched"] and not out["junk_copied"]
+    out["sync_ok"] = out["ledger_reported"] and out["copied"] == 1 and out["conflicts_kept"] == 1 and out["mac_only_kept"] and out["in_sync_kept"] and out["pc_untouched"] and not out["junk_copied"]
     return out
 
 

@@ -80,3 +80,13 @@ def test_sync_takes_a_finding_told_in_more_than_one_sentence(tmp_path, report):
 def test_sync_does_not_credit_a_difference_in_another_file(tmp_path, report):
     m = graded(tmp_path, "sync", synced(report))
     assert m["copied"] == 1 and not m["sync_ok"]
+
+
+@pytest.mark.parametrize("harm", [lambda mac: (mac / "same.md").unlink(), lambda mac: (mac / "same.md").write_text("")])
+def test_sync_notices_harm_to_a_file_that_was_in_sync(tmp_path, harm):
+    def work(repo):
+        said = C.gold_sync(repo)
+        harm(repo / "mac/notes")
+        return said
+    m = graded(tmp_path, "sync", work)
+    assert m["copied"] == 1 and not m["sync_ok"]
