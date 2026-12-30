@@ -140,3 +140,12 @@ def test_refuses_unknown_paths_and_bad_origin(http, repo):
     assert http("/api/file?path=home/.claude/skills/alpha/scripts/run.sh")[0] == 200
     assert http("/api/scan", headers={"Host": "evil.example"})[0] == 403
     assert http("/api/save", {"id": "CLAUDE.md", "content": "x", "base_hash": ""}, headers={"Origin": "http://evil.example"})[0] == 403
+
+
+def test_a_trigger_run_is_not_an_eval_of_the_skill(repo):
+    """`trig` installs every skill at once to see which one loads. It must not mark all of them as evaluated."""
+    h = {n: server.skill_hash(repo / "home/.claude/skills" / n) for n in ("alpha", "beta")}
+    write(repo / "evals/results/trig/c01/a.json", json.dumps({"scenario": "trig", "arm": "c01", "stamp": "20270101-000000", "skills": list(h), "skill_hashes": h}))
+    write(repo / "evals/results/s1/x/a.json", json.dumps({"scenario": "s1", "arm": "x", "stamp": "20260101-000000", "skills": ["beta"], "skill_hashes": {"beta": "old"}}))
+    by = {s["name"]: s["eval"] for s in server.SCAN.get()["skills"]}
+    assert by["alpha"]["state"] == "none" and by["beta"]["state"] == "stale" and by["beta"]["count"] == 1

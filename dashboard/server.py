@@ -295,8 +295,8 @@ def load_results():
             continue
         entry = {"path": rel, "scenario": scenario, "arm": arm, "stamp": stamp, "model": r.get("model"),
                  "level": r.get("level"), "rep": r.get("rep"), "hashes": hashes}
-        if not skills:
-            continue  # baseline arm: a control, not tied to one skill
+        if not skills or scenario == "trig":
+            continue  # baseline arm: a control, not tied to one skill. trig: every skill installed, to see which one loads
         for s in skills:
             if s in hashes:
                 by_skill.setdefault(s, []).append(entry)
