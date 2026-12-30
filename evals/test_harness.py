@@ -89,3 +89,23 @@ def test_runs_of_an_older_skill_do_not_hide_a_loss(tmp_path):
 def test_two_efforts_are_not_compared(tmp_path):
     code, out = gate(tmp_path, rec("base", 3, 0.5, effort="low"), rec("skill", 3, 0.6))
     assert code == 1 and "s3/skill/m: not comparable, efforts differ: low, xhigh" in out, out
+
+
+# ---------------- how a run is set up ----------------
+def test_a_result_records_the_skill_the_run_saw(fake_run, tmp_path, monkeypatch):
+    """Someone edits the skill while a run is going. The result must not claim the new version."""
+    skills = tmp_path / "skills"
+    (skills / "code-review").mkdir(parents=True)
+    (skills / "code-review/SKILL.md").write_text("old")
+    monkeypatch.setattr(harness, "SKILLS", skills)
+    before = harness.skill_hash("code-review")
+    [r] = fake_run("s5", "skill", lambda *_: (skills / "code-review/SKILL.md").write_text("new"))
+    assert r["skill_hashes"] == {"code-review": before} != {"code-review": harness.skill_hash("code-review")}
+
+
+def test_every_treatment_arm_finds_its_skills_in_the_repo(tmp_path):
+    for sc, spec in harness.S.SCENARIOS.items():
+        arm = list(spec["arms"])[-1]
+        harness.build_repo(tmp_path / sc / "repo", sc, arm)
+        for s in spec["arms"][arm]["skills"]:
+            assert (tmp_path / sc / "repo/.agents/skills" / s / "SKILL.md").exists(), (sc, arm, s)

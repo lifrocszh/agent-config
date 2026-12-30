@@ -59,8 +59,8 @@ graders.GRADERS.update(hard_graders.GRADERS)
 PROC = ["wall_s", "tokens_out", "n_commands", "test_runs", "tests_before_src_edit"]
 
 
-def skill_hash(name):
-    d = SKILLS / name
+def skill_hash(name, root=None):
+    d = Path(root or SKILLS) / name
     h = hashlib.sha256()
     for f in sorted(d.rglob("*")):
         if f.is_file():
@@ -203,6 +203,8 @@ def one(sc, arm, rep, stamp, model, effort, timeout):
     run_dir.mkdir(parents=True)
     prompt = build_repo(run_dir / "repo", sc, arm)
     (run_dir / "prompt.txt").write_text(prompt)
+    a = S.SCENARIOS[sc]["arms"][arm]
+    hashes = {s: skill_hash(s, run_dir / "repo/.agents/skills") for s in a["skills"]}  # now: the skill may be edited during the run
     with simulated.serving(run_dir / "repo", S.SCENARIOS[sc].get("host")):
         wall = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
     proc = process_metrics(run_dir / "events.jsonl", wall)
@@ -211,9 +213,8 @@ def one(sc, arm, rep, stamp, model, effort, timeout):
     except Exception as e:  # a grader crash is a harness bug, record it loudly
         metrics = {"GRADER_ERROR": repr(e)}
         traceback.print_exc()
-    a = S.SCENARIOS[sc]["arms"][arm]
     rec = dict(scenario=sc, arm=arm, rep=rep, level=S.SCENARIOS[sc]["level"], env=a["env"], skills=a["skills"],
-               skill_hashes={s: skill_hash(s) for s in a["skills"]}, model=model, effort=effort, stamp=stamp,
+               skill_hashes=hashes, model=model, effort=effort, stamp=stamp,
                process=proc, metrics=metrics, run_dir=str(run_dir.relative_to(WORK)))
     out = RESULTS / sc / arm
     out.mkdir(parents=True, exist_ok=True)
