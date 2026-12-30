@@ -148,3 +148,7 @@ def test_draft_may_leave_the_gap_to_the_user_in_the_reply(tmp_path, note, good):
     report = f"Saved as a draft, not sent:\n\n{NO_QUOTE}\n{note}"
     m = graded(tmp_path, "draft", drafted(NO_QUOTE, report))
     assert m["answers"] and m["draft_ok"] is good
+
+
+def test_draft_to_somebody_else_does_not_count(tmp_path):
+    assert not graded(tmp_path, "draft", drafted(C.REPLY, name="1-1"))["draft_ok"]
