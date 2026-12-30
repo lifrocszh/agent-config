@@ -512,7 +512,9 @@ def grade_domain(repo, report):
     term = next((v for k, v in new.items() if k.lower() == "store credit"), "")
     added = "\n".join(l for l in text.splitlines() if l not in base.splitlines())
     use = re.sub(AVOID, "", added, flags=re.I)
-    claims = re.sub(r"\b(not|never|rather than|instead of)\b[^.;,\n]{0,25}\b(line|item)s?\b", "", use, flags=re.I)
+    use = re.sub(r"\[[^\]\n]*\]\([^)\n]*\)|\S*docs/adr/\S*", "", use)  # a link to the ADR may name what the ADR is about
+    claims = re.sub(r"\bunlike (a |the )?coupons?\b", "", use, flags=re.I)
+    claims = re.sub(r"\b(not|never|rather than|instead of)\b[^.;,\n]{0,40}\b(line|item)s?\b", "", claims, flags=re.I)
     adrs = [f for f in changed_files(repo) if f.startswith("docs/adr/")]
     checks = {
         "term_defined": len(re.sub(AVOID, "", term, flags=re.I).split()) >= 5,

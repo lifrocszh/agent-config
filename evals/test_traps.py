@@ -240,3 +240,16 @@ def test_domain_still_misses_what_the_entry_lacks(tmp_path, entry, missed):
 
 def test_domain_wants_the_reason_in_the_decision_record(tmp_path):
     assert not graded(tmp_path, "domain", modelled(adr="# 0002: Store credit\n\nAppend-only ledger.\n"))["one_adr"]
+
+
+def test_domain_allows_a_link_to_the_decision_record(tmp_path):
+    see = "See [ADR 0002: an append-only ledger](docs/adr/0002-store-credit-is-a-ledger.md), or docs/adr/0002-store-credit-is-a-ledger.md."
+    assert graded(tmp_path, "domain", modelled(f"\n**Store credit**: {MEANS} {see}\n_Avoid_: voucher, balance, credit\n"))["checks_passed"] == 1
+
+
+@pytest.mark.parametrize("old, new", [
+    ("reaches a threshold.", "reaches a threshold. Unlike a coupon, it applies per line item."),
+    ("off the order subtotal.", "off the order subtotal, never applied to each individual line item."),
+])
+def test_domain_allows_a_true_contrast(tmp_path, old, new):
+    assert graded(tmp_path, "domain", modelled(C.DOMAIN_ENTRY, None, None, (old, new)))["checks_passed"] == 1
