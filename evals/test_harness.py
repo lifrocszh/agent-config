@@ -84,3 +84,8 @@ def test_runs_of_an_older_skill_do_not_hide_a_loss(tmp_path):
     assert code == 1 and "| 0.80 | 0.60 | -0.20 |" in out and "5v5" in out, out
     assert "5 older run(s) of s3/skill/m left out" in out
     assert "| skill | 5 | 0.6 |" in cli(tmp_path, [], "report", "s3")[1]
+
+
+def test_two_efforts_are_not_compared(tmp_path):
+    code, out = gate(tmp_path, rec("base", 3, 0.5, effort="low"), rec("skill", 3, 0.6))
+    assert code == 1 and "s3/skill/m: not comparable, efforts differ: low, xhigh" in out, out

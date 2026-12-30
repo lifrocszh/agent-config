@@ -489,6 +489,8 @@ def cmd_summary(a):
                 elif unscored(b, key) or unscored(ar, key):  # the mean skips them, so a loss could hide there
                     blind[name] = " and ".join(f"{unscored(rs_, key)} of {len(rs_)} runs of {x} have no {key} (grader crash?)"
                                                for x, rs_ in ((base_arm, b), (arm, ar)) if unscored(rs_, key))
+                elif len(efforts := sorted({str(r.get("effort")) for r in b + ar})) > 1:
+                    blind[name] = "efforts differ: " + ", ".join(efforts)
                 else:
                     lifts[name] = lift
                     if lift < -0.01:

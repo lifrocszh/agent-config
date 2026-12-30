@@ -79,7 +79,7 @@ uv sync   # once; also runs on its own at the start of a cloud session
 |---|---|
 | An unlisted arm scores more than 0.01 below its no-skill arm | Fails |
 | A listed arm's lift drops more than 0.01 below the recorded value | Fails |
-| An arm has results but no comparison: its no-skill arm has no results, or the headline metric is null in any run of either arm (its grader crashed) | Fails. A loss could hide there. Run the missing arm, or fix the grader and regrade |
+| An arm has results but no comparison: its no-skill arm has no results, or the headline metric is null in any run of either arm (its grader crashed), or its runs used more than one effort | Fails. A loss could hide there. Run the missing arm, or fix the grader and regrade |
 | A listed loss is gone, or better than recorded by more than 0.01 | Passes with a `NOTE:`. Refresh the baseline, or a slide back to the old value will pass |
 | A listed entry has no results | Passes with a `NOTE:`. The entry excuses nothing in this set, and a partial `EVAL_RESULTS` set is normal. Remove the entry if the arm is gone |
 
@@ -142,7 +142,7 @@ All runs use one worker, Luna: `run` defaults to `gpt-6-luna` at effort `xhigh`,
 
 Run the baseline first: a baseline at 1.0 makes the skill arm pointless. A run that hits `--timeout` is graded on whatever it left behind, so check `wall_s` before reading a low score as a miss. The default is 1500 seconds. The slowest pilot run took 1085 on a small task, and nobody has timed Luna at `xhigh` on these larger tasks, so the commands here allow 3600. If codex fails with no output tokens (model rejected, login expired, usage limit in the middle of the turn), `run` prints codex's error, saves no result and exits 1.
 
-- The saved pilot results are from other models (gpt-6.1-terra and x-test-2) and are not comparable with Luna. `summary` and `report` show one block per model. They do not separate efforts, so do not run one model at two efforts into the same results folder.
+- The saved pilot results are from other models (gpt-6.1-terra and x-test-2) and are not comparable with Luna. `summary` and `report` show one block per model. They do not separate efforts, so do not run one model at two efforts into the same results folder: `summary --gate` fails when a comparison mixes them.
 - Luna has no entry in `gate-baseline.json` yet. The loss accepted for `correct` on `s4` counts for terra only, so the same loss on Luna fails `summary --gate` until someone looks at it and accepts it.
 
 `h5` counts a finding by file plus wording, or by the seeded line. `H5_WORDINGS` in `hard.py` lists phrasings that must and must not count, and `validate` checks them. When a real review is scored wrongly, add its sentence there first.
