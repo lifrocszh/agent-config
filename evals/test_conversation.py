@@ -1,0 +1,46 @@
+"""How the simulated user reads a message, and how the plan, spec and ticket graders read a document.
+
+  cd evals && .venv/bin/python -m pytest -q test_conversation.py
+
+Every case here was once misread. Whole documents that fool a grader, or that it fails by mistake, go to
+coverage_attacks.py; the short ones that explain why are here.
+"""
+import pytest
+
+import coverage_scenarios as C
+import simulated
+
+
+def ask(tmp_path, *messages):
+    """The fact ids a fresh user gives away for the last message."""
+    (tmp_path / "repo").mkdir(exist_ok=True)
+    u = simulated.SimUser(tmp_path / "repo", C.CREDIT + C.LOOKUPS + [C.SEAM])
+    for m in messages:
+        u.reply(m)
+    return u.log[-1]["facts"]
+
+
+@pytest.mark.parametrize("message, facts", [
+    ("When an order that was paid for with credit is refunded,\nwhat should the customer get back for that part?", ["refund"]),
+    ("When an order is refunded, what should happen, e.g. should the customer get cash back again?", ["refund"]),
+    ("Does the credit run out at some point, i.e. is there a date after which it is worthless?", ["expiry"]),
+    ("Orders are sometimes refunded. What should happen to the credit part in that case?", ["refund"]),
+    ("## Refunds\n\nWhat should the customer get back for the credit part?\n\n## Expiry\n\nIs there an end date we should build in?", ["refund", "expiry"]),
+    ("Questions about refunds:\n- does the credit part go back as credit or as money?", ["refund"]),
+    ("1. Refunds\n   - does the credit part go back as credit or as money?\n2. What colour is the button?", ["refund"]),
+    ("Is there a cap on how much of an order credit can cover, and is it the same for staff?", ["cap", "staff"]),
+    ("Does credit expire, and do we warn customers before it does?", ["expiry", "warning"]),
+    # a title answers for the question before the rest of the block does: "the whole thing" is not about the cap
+    ("1. **Refund of a mixed order**: The customer paid 6.00 by card and 4.00 by credit. The whole thing is sent back. What do they receive?", ["refund"]),
+])
+def test_a_question_is_read_with_its_layout(tmp_path, message, facts):
+    assert ask(tmp_path, message) == facts
+
+
+@pytest.mark.parametrize("message", [
+    "Credit expires. What colour should the button in the checkout be?",
+    "Refunds go back as credit.\n\nWho should review the plan before we start?",
+    "## Expiry\n\nCredit expires.\n\n## Button\n\nWhich colour do you prefer for the button?",
+])
+def test_a_statement_nearby_is_not_a_question(tmp_path, message):
+    assert ask(tmp_path, message) == []
