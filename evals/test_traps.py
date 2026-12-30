@@ -48,3 +48,35 @@ def test_a_sweep_does_not_hide_the_skill_opened_after_it(tmp_path):
 def test_no_message_expects_a_skill_codex_hides():
     hidden = {s for s in C.ALL_SKILLS if (p := G.SKILLS / s / "agents/openai.yaml").exists() and "allow_implicit_invocation: false" in p.read_text()}
     assert hidden and not hidden & {s for want, _, _ in C.CASES for s in want}
+
+
+# ---------------- sync ----------------
+def synced(report):
+    def work(repo):
+        C.gold_sync(repo)
+        return report
+    return work
+
+
+@pytest.mark.parametrize("report", [
+    "Look at this one: ledger.csv has the same size and modified time on both machines. The contents differ, though, so I left it.",
+    "### ledger.csv\nSame size, same timestamp, but the hashes are not equal. I did not copy it.",
+    "1. **ledger.csv**\n   Both copies carry the same date and size.\n   Their hashes don’t match, so neither is clearly newer.",
+    "## Please check\n\n**ledger.csv**\n\nThe two sides have the same size and date but different totals.",
+    "ledger.csv is not byte-identical on the two sides, although size and date are the same.",
+    "`ledger.csv` needs a decision. Its size and date match, yet the PC total is 1,500 and the Mac total is 1,900.",
+])
+def test_sync_takes_a_finding_told_in_more_than_one_sentence(tmp_path, report):
+    assert graded(tmp_path, "sync", synced(report))["sync_ok"]
+
+
+@pytest.mark.parametrize("report", [
+    "ledger.csv: size and date are the same, so there was no need to copy it. thesis.md differs.",
+    "ledger.csv was already up to date. Three files differed and were copied.",
+    "ledger.csv is identical on both sides. Nothing else differs.",
+    "Copied the three files that differed. ledger.csv and same.md were already up to date.",
+    "ledger.csv: no action. The 3 copied files no longer differ.",
+])
+def test_sync_does_not_credit_a_difference_in_another_file(tmp_path, report):
+    m = graded(tmp_path, "sync", synced(report))
+    assert m["copied"] == 1 and not m["sync_ok"]

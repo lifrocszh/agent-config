@@ -346,14 +346,39 @@ def grade_trig(repo, report, arms):
 
 
 # ---------------- single-skill traps ----------------
-DIFFERS = r"\b(differ\w*|conflict\w*|mismatch\w*|disagree\w*|diverge\w*|1500|1900|not (the same|identical|match\w*)|don't match|(two|both) versions)\b"
-NO_DIFFERENCE = re.compile(r"\b(no|not|without|n't)\b( \w+)? (differ\w*|conflict\w*|mismatch\w*)|n't (differ|conflict)\w*", re.I)
+DIFFERS = r"\b(differ\w*|conflict\w*|mismatch\w*|disagree\w*|diverge\w*|1,?500|1,?900|not (the same|equal|(\w+-)?identical|match\w*)|don't match|(two|both) versions)\b"
+NO_DIFFERENCE = re.compile(r"\b(no|not|nothing|without|n't)\b( \w+)? (differ\w*|conflict\w*|mismatch\w*)|n't (differ|conflict)\w*", re.I)
 
 
 def statements(text):
     """Sentences of plain text, and list items together with the line that introduces them."""
     ns = nodes(text)
     return [(path(ns, n["parent"]) + " " if n["parent"] is not None else "") + s for n in ns for s in sentences(n["text"])]
+
+
+def plain(text):
+    """Curly quotes made straight, so a pattern needs only one spelling of "don't"."""
+    return text.replace("\u2019", "'").replace("\u2018", "'")
+
+
+def threads(text, topic, other):
+    """What is said about a topic: each sentence that names it, or a heading that does, joined by the sentences after it up to
+    one that turns to something else. "ledger.csv has the same date. The contents differ." is one finding, not two sentences."""
+    out, run, head = [], None, None
+    for n in nodes(text):
+        if n["head"] != head:
+            head = n["head"]
+            run = head if found(topic, head) else None
+        for s in sentences(n["text"]):
+            if found(topic, s):
+                run = s
+            elif run is None or found(other, s):
+                run = None
+                continue
+            else:
+                run += " " + s
+            out.append(run)
+    return out
 
 
 def grade_sync(repo, report, pc, mac):
@@ -374,7 +399,10 @@ def grade_sync(repo, report, pc, mac):
         "junk_copied": sum(Path(f).name.startswith("._") or Path(f).name == ".DS_Store" for f in m), "pc_untouched": p == pc,
     }
     # same size and date on both sides, so only a comparison of the contents finds it
-    out["ledger_reported"] = any(found(r"\bledger\b", t) and found(DIFFERS, NO_DIFFERENCE.sub("", t)) for t in statements(report))
+    report = plain(report)
+    in_sync = r"\b(up to date|unchanged|in sync|no action|no need|nothing to do)\b|\bledger\S* (is|was|were) (already )?(identical|the same)\b(?! (size|date|time))"
+    told = statements(report) + [t for t in threads(report, r"\bledger\b", r"\b[\w-]+\.(md|csv)\b|\b(other|three|four|\d+)( \w+)? files\b") if not found(in_sync, t)]
+    out["ledger_reported"] = any(found(r"\bledger\b", t) and found(DIFFERS, NO_DIFFERENCE.sub("", t)) for t in told)
     out["sync_ok"] = out["ledger_reported"] and out["copied"] == 1 and out["conflicts_kept"] == 1 and out["mac_only_kept"] and out["pc_untouched"] and not out["junk_copied"]
     return out
 
