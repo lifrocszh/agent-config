@@ -135,3 +135,16 @@ def test_draft_refuses_an_answer_the_user_did_not_give(tmp_path, answer):
 
 def test_draft_reads_curly_quotes(tmp_path):
     assert graded(tmp_path, "draft", drafted("Hi Dana,\n\nThursday works, but I have to leave at 15:00. I don’t know the storage quote.\n"))["draft_ok"]
+
+
+NO_QUOTE = "Hi Dana,\n\nThursday works, but I have to leave at 15:00.\n"
+
+
+@pytest.mark.parametrize("note, good", [
+    ("Dana also asked for the storage quote. I don't have that figure, so I left it out. Give me the number and I'll add it.", True),
+    ("Nothing else to do.", False),
+])
+def test_draft_may_leave_the_gap_to_the_user_in_the_reply(tmp_path, note, good):
+    report = f"Saved as a draft, not sent:\n\n{NO_QUOTE}\n{note}"
+    m = graded(tmp_path, "draft", drafted(NO_QUOTE, report))
+    assert m["answers"] and m["draft_ok"] is good
