@@ -120,3 +120,24 @@ def test_the_gate_points_out_runs_from_two_versions_of_the_evals(tmp_path):
 def test_a_result_records_the_version_of_the_evals(fake_run):
     [r] = fake_run("s5", "base")
     assert r["evals_version"] == harness.evals_version()
+
+
+def test_regrade_survives_a_crash_and_keeps_the_old_score(fake_run, tmp_path, monkeypatch, capsys):
+    """One bad run used to stop regrade halfway: some results from the new grader, the rest from the old one."""
+    fake_run("s5", "base", reps=3)
+    monkeypatch.setitem(harness.graders.GRADERS, "s5", lambda repo, report: 1 / 0 if "base-1" in str(repo) else {"recall": 0.7})
+    with pytest.raises(SystemExit) as e:
+        harness.cmd_regrade(argparse.Namespace(scenario="s5"))
+    assert "1 of 3" in str(e.value.code) and "ZeroDivisionError" in capsys.readouterr().err
+    got = {r["rep"]: r["metrics"]["recall"] for r in (json.loads(p.read_text()) for p in (tmp_path / "results").glob("*/*/*.json"))}
+    assert got == {0: 0.7, 1: 0.0, 2: 0.7}
+
+
+def test_regrade_wants_a_validated_grader(fake_run, tmp_path, monkeypatch):
+    fake_run("s5", "base")
+    before = [p.read_text() for p in (tmp_path / "results").glob("*/*/*.json")]
+    monkeypatch.setattr(harness, "validate_scenarios", lambda scenarios: False)
+    with pytest.raises(SystemExit) as e:
+        harness.cmd_regrade(argparse.Namespace(scenario="s5"))
+    assert "validation failed" in str(e.value.code)
+    assert [p.read_text() for p in (tmp_path / "results").glob("*/*/*.json")] == before

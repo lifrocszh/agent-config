@@ -276,16 +276,28 @@ def cmd_grade(a):
 
 
 def cmd_regrade(a):
+    if not validate_scenarios([a.scenario]):  # it overwrites scores, so it needs a trusted grader as much as `run` does
+        sys.exit("grader validation failed for " + a.scenario + "; nothing regraded")
+    done, crashed = 0, 0
     for f in sorted(RESULTS.glob(f"{a.scenario}/*/*.json")):
         r = json.loads(f.read_text())
         rd = WORK / r["run_dir"]
         if not rd.exists():
             print("skipped (run dir not on this machine)", f.relative_to(RESULTS))
             continue
-        r["metrics"] = grade_run(rd, r["scenario"])
+        try:
+            r["metrics"] = grade_run(rd, r["scenario"])
+        except Exception:
+            traceback.print_exc()
+            print("grader crashed, old score kept", f.relative_to(RESULTS), file=sys.stderr)
+            crashed += 1
+            continue
         r["regraded_with"] = evals_version()  # evals_version stays: the fixture and the prompt are still those of the run
         f.write_text(json.dumps(r, indent=1, default=str))
         print("regraded", f.relative_to(RESULTS))
+        done += 1
+    if crashed:
+        sys.exit(f"grader crashed on {crashed} of {done + crashed} runs; their old scores stand, so do not compare them with the rest")
 
 
 def cmd_list(a):
