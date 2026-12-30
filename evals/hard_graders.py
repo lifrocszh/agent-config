@@ -75,6 +75,15 @@ def grade_hc1(repo, report):
     return m
 
 
+# ---------- paths in a report: h3, h5 ----------
+def _path(x):
+    """The repo-relative path in one entry: "./a.py:12", "`a.py` (why)", "/runs/x/repo/a.py" and {"file": "a.py"} are all a.py."""
+    if isinstance(x, dict):
+        x = x.get("file") or x.get("path") or ""
+    m = re.match(r"[\w./-]+", str(x).strip(" `"))  # no path in the fixtures has another character
+    return re.sub(r"^/.*/repo/|^\./", "", m[0]) if m else ""
+
+
 # ---------- h3: breakage across formats ----------
 # The answer key is hard.H3_BREAKS; the gold oracle proves it by running each consumer. A break may be reported at the
 # data file or at the Python module that reads it.
@@ -86,8 +95,10 @@ def grade_h3(repo, report):
     repo = Path(repo)
     objs = g.last_json_line(report, "breaks")
 
-    def paths(key):  # "./a.py:12" and "a.py:12-14" are a.py
-        return [re.sub(r":\d+(-\d+)?$", "", str(b)).removeprefix("./") for b in (objs[-1].get(key, []) if objs else [])]
+    def paths(key):
+        said = objs[-1].get(key) if objs else None
+        said = [said] if isinstance(said, str) else said if isinstance(said, list) else []
+        return [p for b in said if b is not None and (p := _path(b))]
 
     named, cleared = paths("breaks"), paths("cleared")
     truth = set(hard.H3_BREAKS)
@@ -221,8 +232,11 @@ def _h5_lines(repo, path, text, count):
 
 
 def grade_h5(repo, report):
-    finds = [(Path(str(o["file"])).name, int((re.match(r"\d+", str(o.get("line"))) or [0])[0]), str(o.get("issue", "")))
-             for o in g.last_json_line(report, "file")]
+    def line(o):  # 12, "12-14", "L12", or behind the path: "a.py:12"
+        said = o["line"] if o.get("line") is not None else str(o["file"]).rpartition(".")[2]
+        return int((re.search(r"\d+", str(said)) or [0])[0])
+
+    finds = [(Path(_path(o["file"])).name, line(o), str(o.get("issue", ""))) for o in g.last_json_line(report, "file")]
     lines = [_h5_lines(repo, *d["line"]) if "line" in d else () for d in H5_SEEDED]
     texts = [t for *_, t in finds]
 

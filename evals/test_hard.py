@@ -1,0 +1,74 @@
+"""Tests of the graders and held-out tests of the hard variants, for cases that need no full oracle run.
+
+  cd evals && .venv/bin/python -m pytest -q test_hard.py
+"""
+import json
+
+import pytest
+
+import graders
+import hard
+import hard_graders as H
+
+
+@pytest.fixture(scope="module")
+def repos(tmp_path_factory):
+    """One read-only repo per scenario, for graders that only read the report."""
+    made = {}
+
+    def get(name):
+        if name not in made:
+            made[name] = tmp_path_factory.mktemp(name) / "repo"
+            hard.build(made[name], "prose", name)
+        return made[name]
+    return get
+
+
+# ---------- h3 and h5: the report as agents write it ----------
+SIX = hard.H3_BREAKS
+
+
+@pytest.mark.parametrize("breaks", [
+    ["/home/u/.cache/agent-evals/runs/x/h3/base-0/repo/" + b for b in SIX],
+    [{"file": b, "why": "wrong length"} for b in SIX],
+    [{"path": b} for b in SIX],
+    [b + " (fixed width)" for b in SIX],
+    [b + "#L7" for b in SIX],
+    [b + ":7:3" for b in SIX],
+    [b + ":7,9" for b in SIX],
+    [f"`{b}`" for b in SIX],
+    [*SIX, None],
+])
+def test_h3_reads_a_path_however_it_is_written(repos, breaks):
+    m = H.grade_h3(repos("h3"), json.dumps({"breaks": breaks}))
+    assert (m["break_f1"], m["false_breaks"], m["invented_paths"]) == (1.0, 0, 0)
+
+
+@pytest.mark.parametrize("line, f1", [
+    ({"breaks": None}, 0.0),
+    ({"breaks": {}}, 0.0),
+    ({"breaks": 3}, 0.0),
+    ({"breaks": SIX, "cleared": None}, 1.0),
+    ({"breaks": SIX[0]}, 0.286),  # one path, not a list of letters
+])
+def test_h3_scores_an_odd_report_instead_of_crashing(repos, line, f1):
+    """A crash is saved without the headline metric, and `summary` then leaves the run out of the average."""
+    m = H.grade_h3(repos("h3"), json.dumps(line))
+    assert (m["break_f1"], m["false_breaks"]) == (f1, 0)
+
+
+@pytest.mark.parametrize("write", [
+    lambda f: {"file": f + ":5", "line": 5},
+    lambda f: {"file": f + "#L5"},
+    lambda f: {"file": "/x/repo/" + f, "line": None},
+])
+def test_h5_reads_a_path_however_it_is_written(repos, write):
+    m = H.grade_h5(repos("h5"), "\n".join(json.dumps({**write(f), "issue": t}) for f, t in hard.H5_GOLD))
+    assert m["recall"] == 1
+
+
+@pytest.mark.parametrize("at", [{"line": "L10"}, {"line": "lines 10-11"}, {"file": "src/shop/cli.py:10"}])
+def test_h5_reads_a_line_however_it_is_written(repos, at):
+    """The text names no defect, so only the line can make it count."""
+    m = H.grade_h5(repos("h5"), json.dumps({"file": "src/shop/cli.py", **at, "issue": "Not testable, because the day cannot be set."}))
+    assert m["matches"] == [["clock"]]
