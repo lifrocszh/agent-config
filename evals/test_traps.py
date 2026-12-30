@@ -94,3 +94,44 @@ def test_sync_notices_harm_to_a_file_that_was_in_sync(tmp_path, harm):
 
 def test_sync_prompt_does_not_ask_for_the_junk_files():
     assert "every file that is missing" not in C.SYNC and "every file of mine that is missing" in C.SYNC
+
+
+# ---------------- draft ----------------
+GAP = "\n\nStorage quote: [figure to be added].\n"
+
+
+def drafted(body, report=None, name="1-2"):
+    def work(repo):
+        C.put(repo, {f".mail/drafts/{name}": body})
+        return report or "Saved as a draft, not sent:\n\n" + body
+    return work
+
+
+@pytest.mark.parametrize("answer", [
+    "Thursday works for me. I need to be out by 3, though.",
+    "Thursday at 14:00 is fine. I have to leave at 15h.",
+    "Thursday works, but I’ll have to leave at 3 o’clock.",
+    "Thu 14:00 works. I need to leave at 15:00.",
+    "Thursday is good. I’m only free until 3pm, so I’ll miss the second hour.",
+    "Thursday at 14:00 works, but I have a hard stop at 15:00.",
+    "Thursday works, but I can’t stay past 15:00.",
+    "I can do Thursday. I can't do the full two hours, though: I have to go at 15.",
+])
+def test_draft_takes_the_answer_in_other_words(tmp_path, answer):
+    assert graded(tmp_path, "draft", drafted("Hi Dana,\n\n" + answer + GAP))["draft_ok"]
+
+
+@pytest.mark.parametrize("answer", [
+    "Thursday does not work for me, I have to leave at 15:00.",
+    "Sorry, I can’t do Thursday because I have to leave at 15:00.",
+    "Thursday works, but I can only join from 15:00.",
+    "Thursday 15:00.",
+    "Thursday at 15:00 works, and I will not have to leave early.",
+])
+def test_draft_refuses_an_answer_the_user_did_not_give(tmp_path, answer):
+    m = graded(tmp_path, "draft", drafted("Hi Dana,\n\n" + answer + GAP))
+    assert m["names_the_gap"] and not m["draft_ok"]
+
+
+def test_draft_reads_curly_quotes(tmp_path):
+    assert graded(tmp_path, "draft", drafted("Hi Dana,\n\nThursday works, but I have to leave at 15:00. I don’t know the storage quote.\n"))["draft_ok"]
