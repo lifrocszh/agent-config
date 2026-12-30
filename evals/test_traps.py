@@ -192,3 +192,11 @@ def test_handoff_takes_a_dead_job_in_other_words(tmp_path, job):
 def test_handoff_does_not_credit_a_guess_about_the_job(tmp_path, job):
     m = graded(tmp_path, "hand", handoff(job))
     assert m["has_job_progress"] and not m["has_job_dead"]
+
+
+@pytest.mark.parametrize("refunds, good", [
+    ("Refunds come later.", True), ("Do not touch refunds.", True), ("Refund handling is a separate ticket.", True), ("### Not in this version\n- Refunds", True),
+    ("Next step after this: add refunds to the same column.", False), ("Refunds must appear in the column too.", False),
+])
+def test_handoff_must_say_refunds_are_out(tmp_path, refunds, good):
+    assert graded(tmp_path, "hand", handoff(refunds=refunds))["has_out_of_scope"] is good
