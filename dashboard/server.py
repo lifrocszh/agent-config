@@ -212,7 +212,7 @@ def skill_hash(d: Path) -> str:
     """Same algorithm as evals/harness.py skill_hash: every file under the folder, sorted."""
     h = hashlib.sha256()
     for f in sorted(d.rglob("*")):
-        if f.is_file():
+        if f.is_file() and f.name != ".DS_Store" and "__pycache__" not in f.parts:  # the system writes these, nobody edits them
             h.update(f.read_bytes())
     return h.hexdigest()[:10]
 

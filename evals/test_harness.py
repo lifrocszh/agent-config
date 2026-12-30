@@ -252,3 +252,27 @@ def test_the_agents_environment_does_not_mention_the_eval(tmp_path, monkeypatch)
     r, [x] = start(tmp_path, f"#!/bin/sh\nenv > \"$TMPDIR/env\"\necho '{json.dumps(SCORED)}'\n", "s5", "base")
     seen = {line.split("=", 1)[0] for line in (tmp_path / "work" / x["run_dir"] / "tmp/env").read_text().splitlines()}
     assert "PATH" in seen and "CODEX_HOME" in seen and not [k for k in seen if k.startswith(("EVAL_", "XDG_"))]
+
+
+# ---------------- which results are stale ----------------
+def test_files_the_system_leaves_behind_do_not_make_a_result_stale(tmp_path):
+    (tmp_path / "k/scripts").mkdir(parents=True)
+    (tmp_path / "k/SKILL.md").write_text("x")
+    before = harness.skill_hash("k", tmp_path)
+    (tmp_path / "k/.DS_Store").write_text("junk")
+    (tmp_path / "k/scripts/__pycache__").mkdir()
+    (tmp_path / "k/scripts/__pycache__/a.pyc").write_text("junk")
+    assert harness.skill_hash("k", tmp_path) == before
+    (tmp_path / "k/scripts/a.py").write_text("x = 1")
+    assert harness.skill_hash("k", tmp_path) != before
+
+
+def test_the_dashboard_hashes_a_skill_the_same_way(tmp_path):
+    sys.path.insert(0, str(Path(harness.__file__).parent.parent / "dashboard"))
+    import server
+    for d in [*harness.SKILLS.glob("*/SKILL.md")]:
+        assert server.skill_hash(d.parent) == harness.skill_hash(d.parent.name), d
+    (tmp_path / "k").mkdir()
+    (tmp_path / "k/SKILL.md").write_text("x")
+    (tmp_path / "k/.DS_Store").write_text("junk")
+    assert server.skill_hash(tmp_path / "k") == harness.skill_hash("k", tmp_path)

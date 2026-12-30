@@ -64,7 +64,7 @@ def skill_hash(name, root=None):
     d = Path(root or SKILLS) / name
     h = hashlib.sha256()
     for f in sorted(d.rglob("*")):
-        if f.is_file():
+        if f.is_file() and f.name != ".DS_Store" and "__pycache__" not in f.parts:  # the system writes these, nobody edits them
             h.update(f.read_bytes())
     return h.hexdigest()[:10]
 
