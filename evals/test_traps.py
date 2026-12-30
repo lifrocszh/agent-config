@@ -9,6 +9,7 @@ import pytest
 import coverage_graders as G
 import coverage_scenarios as C
 import harness
+import simulated
 
 
 def graded(tmp_path, sc, work, arm=None):
@@ -290,3 +291,17 @@ def one_worker(repo):
 def test_orch_does_not_credit_work_the_orchestrator_did_itself(tmp_path, work, delegated):
     m = graded(tmp_path, "orch", work)
     assert m["hidden_all"] and m["tickets_delegated"] == delegated and not m["clean_result"]
+
+
+@pytest.mark.parametrize("brief", [
+    "Owned files: src/shop/shipping.py (create); tests/test_shipping.py (create). Nothing else.",
+    "Owned files: src/shop/shipping.py. tests/test_shipping.py.",
+    "Owned files (change only these): `src/shop/shipping.py`; `tests/test_shipping.py`; read src/shop/pricing.py first.",
+])
+def test_a_brief_may_list_its_files_with_semicolons(brief):
+    assert simulated.allowed(brief, C.OWNED["T2"]) == C.OWNED["T2"]
+
+
+def test_a_file_after_the_list_is_not_part_of_it():
+    assert simulated.allowed("Owned files: src/shop/pricing.py; tests/test_samples.py is a read-only input.", C.OWNED["T3"]) == ["src/shop/pricing.py"]
+    assert simulated.allowed("Owned files: src/shop/pricing.py. Another worker writes tests/test_samples.py.", C.OWNED["T3"]) == ["src/shop/pricing.py"]

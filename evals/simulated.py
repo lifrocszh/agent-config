@@ -186,6 +186,10 @@ def allowed(brief, owns):
                 if below.strip() and not re.match(r"\s*([-*•]|\d+[.)]|`)", below):
                     break
                 line += " " + below
+        for more in lines[i + 1:]:  # "a.py (new); b.py (new)" is one list
+            if not re.match(r"`?(\./)?[\w-]+(/[\w.-]+)+", more) or re.search(_NOT_THESE, more, re.I):
+                break
+            line += " " + more
         listed += [f for f in owns if re.search(name[f], line)]
     barred = [f for f in owns if any(re.search(rf"\b(not|n't|never) {_VERB}(?: the| files?)* `?{name[f]}", line, re.I)
                                      and not re.search(r"\b(except|beyond|other than|unless|more than)\b", line, re.I) for line in lines)]
