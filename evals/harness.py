@@ -223,7 +223,9 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
     # TMPPREFIX it would still use /tmp for every here-document, and fail.
     tmp = run_dir.resolve() / "tmp"
     tmp.mkdir(exist_ok=True)
-    env = dict(os.environ, HOME=str(run_dir / "home"), CODEX_HOME=str(ch), UV_CACHE_DIR=uvc, TMPDIR=str(tmp), TMPPREFIX=str(tmp / "zsh"))
+    # EVAL_* would tell the agent this is an eval; XDG_* would lead from the empty HOME back to the user's own config
+    outer = {k: v for k, v in os.environ.items() if not k.startswith(("EVAL_", "XDG_"))}
+    env = dict(outer, HOME=str(run_dir / "home"), CODEX_HOME=str(ch), UV_CACHE_DIR=uvc, TMPDIR=str(tmp), TMPPREFIX=str(tmp / "zsh"))
     roots = [uvc]
     if sys.platform == "darwin":  # a bare `mktemp` uses the user's temp folder whatever TMPDIR says; its names are random
         roots += filter(None, [os.confstr(65537)])  # _CS_DARWIN_USER_TEMP_DIR

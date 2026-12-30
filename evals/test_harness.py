@@ -243,3 +243,12 @@ def test_a_long_command_is_read_quickly(tmp_path):
     process(tmp_path, *(cmd(c) for c in ("uv run " + "--a -b " * 2000 + "x", "sed -i x " * 3000, "cat > a <<'E'\n" + "x 'y z\n" * 20000,
                                          "cd a/src/x\n" + "echo a\n" * 20000, "echo > " + "a" * 50000)))
     assert time.time() - t0 < 20
+
+
+def test_the_agents_environment_does_not_mention_the_eval(tmp_path, monkeypatch):
+    """HOME is empty on purpose; XDG_* would lead back to the user's own config, and EVAL_* gives the eval away."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/home/me/.config")
+    monkeypatch.setenv("EVAL_PY", sys.executable)
+    r, [x] = start(tmp_path, f"#!/bin/sh\nenv > \"$TMPDIR/env\"\necho '{json.dumps(SCORED)}'\n", "s5", "base")
+    seen = {line.split("=", 1)[0] for line in (tmp_path / "work" / x["run_dir"] / "tmp/env").read_text().splitlines()}
+    assert "PATH" in seen and "CODEX_HOME" in seen and not [k for k in seen if k.startswith(("EVAL_", "XDG_"))]
