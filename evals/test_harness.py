@@ -58,7 +58,7 @@ def fake_run(tmp_path, monkeypatch):
     def go(scenario, arms=None, agent=lambda *a: None, reps=1, jobs=1):
         def execute(run_dir, repo, prompt, *_):
             agent(run_dir, repo, prompt)
-            return 1.0
+            return 1.0, None
 
         monkeypatch.setattr(harness, "execute", execute)
         harness.cmd_run(argparse.Namespace(scenario=scenario, arms=arms, reps=reps, jobs=jobs, model="stub", effort="none", timeout=9))
@@ -178,3 +178,14 @@ def test_a_failed_run_can_still_be_found(fake_run, tmp_path):
     with pytest.raises(SystemExit):
         fake_run("s5", "base", fail)
     assert len(list((tmp_path / "work").glob("runs/*/s5/base-0/prompt.txt"))) == 1
+
+
+# ---------------- the codex process ----------------
+@pytest.mark.parametrize("end, options, cut", [("sleep 30", ["--timeout", "3"], "timeout"), ("exit 3", [], "exit 3"), ("exit 0", [], None)])
+def test_a_run_cut_short_is_marked(tmp_path, end, options, cut):
+    """A low score after a timeout is not a miss, and a run without a finished turn did not cost zero tokens."""
+    turn = "" if cut == "timeout" else f"echo '{json.dumps(SCORED)}'\n"
+    r, [x] = start(tmp_path, f"#!/bin/sh\n{turn}{end}\n", "s5", "base", *options)
+    assert x["process"]["cut_short"] == cut and x["process"]["tokens_out"] == (None if cut == "timeout" else 1), r.stderr
+    out = cli(tmp_path, [], "report", "s5")[1]
+    assert ("1 (1 cut short)" in out) == bool(cut), out

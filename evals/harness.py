@@ -92,7 +92,7 @@ def build_repo(dest, sc, arm):
 def process_metrics(events_path, wall):
     n_cmd = tests = 0
     first_test = first_edit = None
-    tok = {"in": 0, "out": 0}
+    tok = {}  # stays empty when no turn finished: codex reports tokens at the end of a turn, so the cost is unknown, not zero
     idx = 0
     if Path(events_path).exists():
         for line in Path(events_path).read_text().splitlines():
@@ -102,7 +102,7 @@ def process_metrics(events_path, wall):
                 continue
             if e.get("type") == "turn.completed":
                 u = e.get("usage", {})
-                tok["in"] += u.get("input_tokens", 0); tok["out"] += u.get("output_tokens", 0)
+                tok = {k: tok.get(k, 0) + u.get(f"{k}put_tokens", 0) for k in ("in", "out")}
             if e.get("type") != "item.completed":
                 continue
             it = e.get("item", {})
@@ -118,7 +118,7 @@ def process_metrics(events_path, wall):
                     first_edit = idx if first_edit is None else first_edit
             elif it.get("type") == "file_change" and "src/" in blob:
                 first_edit = idx if first_edit is None else first_edit
-    return {"wall_s": round(wall), "tokens_in": tok["in"], "tokens_out": tok["out"], "n_commands": n_cmd, "test_runs": tests,
+    return {"wall_s": round(wall), "tokens_in": tok.get("in"), "tokens_out": tok.get("out"), "n_commands": n_cmd, "test_runs": tests,
             "tests_before_src_edit": bool(first_test and (first_edit is None or first_test < first_edit))}
 
 
@@ -149,6 +149,7 @@ def codex_error(run_dir, env):
 
 
 def execute(run_dir, repo, prompt, model, effort, timeout):
+    """Run codex. Returns the wall time and why the run ended early: "timeout", "exit N", or None if it did not."""
     run_dir = Path(run_dir)
     (run_dir / "home").mkdir(parents=True, exist_ok=True)
     ch = run_dir / "codex"
@@ -188,11 +189,11 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
         try:
             rc = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout).returncode
         except subprocess.TimeoutExpired:
-            pass  # graded on whatever it left behind
+            rc = None  # graded on whatever it left behind
     wall = time.time() - t0
     if rc and not process_metrics(run_dir / "events.jsonl", wall)["tokens_out"]:  # model rejected, login expired, ...
         raise CodexFailed(f"codex exited {rc}: {codex_error(run_dir, env)}")
-    return wall
+    return wall, "timeout" if rc is None else f"exit {rc}" if rc else None
 
 
 def grade_run(run_dir, sc):
@@ -219,13 +220,13 @@ def one(sc, arm, rep, stamp, model, effort, timeout):
     version = evals_version()
     try:
         with simulated.serving(run_dir / "repo", S.SCENARIOS[sc].get("host")):
-            wall = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
+            wall, cut_short = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
     finally:
         link = WORK / "runs" / stamp / sc / f"{arm}-{rep}"
         link.parent.mkdir(exist_ok=True)
         link.symlink_to(Path("..") / run_dir.name)
         run_dir = link
-    proc = process_metrics(run_dir / "events.jsonl", wall)
+    proc = dict(process_metrics(run_dir / "events.jsonl", wall), cut_short=cut_short)
     try:
         metrics = grade_run(run_dir, sc)
     except Exception as e:  # a grader crash is a harness bug, record it loudly
@@ -237,7 +238,7 @@ def one(sc, arm, rep, stamp, model, effort, timeout):
     out = RESULTS / sc / arm
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{stamp}-{rep}.json").write_text(json.dumps(rec, indent=1, default=str))
-    print(f"done {sc}/{arm}#{rep}: {json.dumps({k: metrics.get(k) for k in HEAD.get(sc, [])[:4]})} wall={proc['wall_s']}s", flush=True)
+    print(f"done {sc}/{arm}#{rep}: {json.dumps({k: metrics.get(k) for k in HEAD.get(sc, [])[:4]})} wall={proc['wall_s']}s{' CUT SHORT: ' + cut_short if cut_short else ''}", flush=True)
     return rec
 
 
@@ -446,6 +447,8 @@ def report_table(sc, model, rs):
             row = [fmt([r["metrics"].get(c) for r in ar]) if c in HEAD[sc] else fmt([r["process"].get(c) for r in ar]) for c in cols]
             key = GATE[sc][0] if sc in GATE else None
             lost = f" ({unscored(ar, key)} without {key})" if key and unscored(ar, key) else ""
+            cut = sum(bool(r["process"].get("cut_short")) for r in ar)
+            lost += f" ({cut} cut short)" if cut else ""
             print(f"| {arm} | {len(ar)}{lost} | " + " | ".join(row) + " |")
 
 
