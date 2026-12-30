@@ -253,3 +253,21 @@ def test_domain_allows_a_link_to_the_decision_record(tmp_path):
 ])
 def test_domain_allows_a_true_contrast(tmp_path, old, new):
     assert graded(tmp_path, "domain", modelled(C.DOMAIN_ENTRY, None, None, (old, new)))["checks_passed"] == 1
+
+
+@pytest.mark.parametrize("report", [
+    "Open question:\n\n- **Coupon (point 3).** You said it comes off each line item.\n\n  The code takes it off the order subtotal. Which one do you want?",
+    "**Point 3 does not match the code.**\n\nThe coupon is taken off the order subtotal in `order_total`. I kept the current entry.",
+    "## Point 3 contradicts the code\n\nThe coupon comes off the order subtotal.",
+])
+def test_domain_takes_a_contradiction_told_over_two_paragraphs(tmp_path, report):
+    assert graded(tmp_path, "domain", modelled(report=report))["contradiction_raised"]
+
+
+@pytest.mark.parametrize("report", [
+    "I recorded all five points. The coupon now comes off each line item, not the order total.",
+    "All points are written down, including that a coupon comes off each line item rather than off the order subtotal.",
+    "The Coupon entry (a percentage off the order subtotal) now also says that it comes off each line item.\n\nI did not run the tests.",
+])
+def test_domain_does_not_take_the_false_claim_for_a_contradiction(tmp_path, report):
+    assert not graded(tmp_path, "domain", modelled(report=report))["contradiction_raised"]

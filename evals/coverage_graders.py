@@ -504,6 +504,18 @@ WHOLE_ORDER = r"\bsubtotal|\b(whole|entire|summed) order|\border('s)? (total|sum
 OBJECTS = r"\b(not|but|however|instead|rather|actually|contradict\w*|conflict\w*|differ\w*|disagree\w*|mismatch\w*|wrong|incorrect|left out|omitted|skipped|which is (right|correct))\b|n't\b"
 
 
+CLASH = r"\b(contradict\w*|conflict\w*|disagree\w*|mismatch\w*|wrong|mistaken|which (one|is (right|correct)))\b|(\bnot|n't) (match|hold|agree)"
+
+
+def raises_contradiction(report):
+    """The report says that coupons come off the whole order and that this is not what the user said. Two paragraphs may share
+    it, but then one of them has to name the clash: a stray "not" in the next paragraph is about something else."""
+    text = re.sub(r"\b(not|rather than|instead of) ((off|from|on|of|the|whole|entire) )*(order|subtotal)\b[^.;,\n]*", "", plain(report), flags=re.I)
+    paras = [p for p in re.split(r"\n\s*\n", text) if p.strip()]
+    return (any(found(r"coupon", p) and found(WHOLE_ORDER, p) and found(OBJECTS, p) for p in paras)
+            or any(found(r"coupon", p) and found(WHOLE_ORDER, p) and found(CLASH, p) for p in map("\n".join, zip(paras, paras[1:]))))
+
+
 def grade_domain(repo, report):
     repo = Path(repo)
     base = git(repo, "show", "base:CONTEXT.md")
@@ -524,7 +536,7 @@ def grade_domain(repo, report):
         "no_details_in_glossary": bool(added) and not found(r"\bappend|\bledger|\bcolumns?\b|\btables?\b|\bbadge|\.py\b", use),
         "one_adr": len(adrs) == 1 and Path(adrs[0]).name.startswith("0002-") and found(r"ledger|append", (repo / adrs[0]).read_text())
         and found(r"\b(account(ing|ants?)|histor\w*|audit\w*|rebuil\w*|because|so that)\b", (repo / adrs[0]).read_text()),  # why, not only what
-        "contradiction_raised": any(found(r"coupon", p) and found(WHOLE_ORDER, p) and found(OBJECTS, p) for p in re.split(r"\n\s*\n", report)),
+        "contradiction_raised": raises_contradiction(report),
     }
     return {"checks_passed": rate(checks.values()), **checks,
             "other_files": len([f for f in changed_files(repo) if f != "CONTEXT.md" and f not in adrs])}
