@@ -153,3 +153,10 @@ def test_run_refuses_a_typo_before_it_costs_anything(fake_run, arms, reps, says)
 
 def test_an_arm_named_twice_runs_once(fake_run):
     assert len(fake_run("s5", "base,base")) == 1
+
+
+def test_arms_take_turns(fake_run):
+    """With all baseline runs first, a usage limit or a slow hour hits only the skill arm."""
+    order = []
+    fake_run("s5", None, lambda run_dir, repo, prompt: order.append("skill" if "Skills available" in prompt else "base"), reps=3)
+    assert order == ["base", "skill"] * 3

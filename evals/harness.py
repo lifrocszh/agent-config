@@ -254,7 +254,7 @@ def cmd_run(a):
         sys.exit("grader validation failed for " + a.scenario + "; fix it before running")
     need_executor(a.model)
     stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"  # the pid keeps two runs started in the same second apart
-    jobs = [(a.scenario, arm, r) for arm in arms for r in range(a.reps)]
+    jobs = [(a.scenario, arm, r) for r in range(a.reps) for arm in arms]  # in turns, so a usage limit or a slow hour hits all arms alike
     failed, crashed = [], []
 
     def job(j):
