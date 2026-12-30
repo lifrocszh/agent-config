@@ -141,3 +141,15 @@ def test_regrade_wants_a_validated_grader(fake_run, tmp_path, monkeypatch):
         harness.cmd_regrade(argparse.Namespace(scenario="s5"))
     assert "validation failed" in str(e.value.code)
     assert [p.read_text() for p in (tmp_path / "results").glob("*/*/*.json")] == before
+
+
+@pytest.mark.parametrize("arms, reps, says", [("base,skil", 1, "no arm skil in s5; it has base, skill"), ("base", 0, "--reps")])
+def test_run_refuses_a_typo_before_it_costs_anything(fake_run, arms, reps, says):
+    calls = []
+    with pytest.raises(SystemExit) as e:
+        fake_run("s5", arms, lambda *a: calls.append(a), reps=reps)
+    assert says in str(e.value.code) and not calls
+
+
+def test_an_arm_named_twice_runs_once(fake_run):
+    assert len(fake_run("s5", "base,base")) == 1

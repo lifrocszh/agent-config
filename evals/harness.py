@@ -244,12 +244,16 @@ def need_executor(model):
 
 
 def cmd_run(a):
+    known = list(S.SCENARIOS.get(a.scenario, {}).get("arms", []))
+    arms = list(dict.fromkeys(a.arms.split(","))) if a.arms else known
+    if known and set(arms) - set(known):  # an unknown scenario is reported by the validation below
+        sys.exit(f"no arm {', '.join(sorted(set(arms) - set(known)))} in {a.scenario}; it has {', '.join(known)}")
+    if a.reps < 1:
+        sys.exit("--reps must be at least 1")
     if not validate_scenarios([a.scenario]):  # a number from an unvalidated grader means nothing
         sys.exit("grader validation failed for " + a.scenario + "; fix it before running")
     need_executor(a.model)
     stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"  # the pid keeps two runs started in the same second apart
-    spec = S.SCENARIOS[a.scenario]
-    arms = a.arms.split(",") if a.arms else list(spec["arms"])
     jobs = [(a.scenario, arm, r) for arm in arms for r in range(a.reps)]
     failed, crashed = [], []
 
