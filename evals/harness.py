@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 import traceback
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -371,8 +372,19 @@ def fmt(vals):
     return f"{m:.2f}".rstrip("0").rstrip(".") if abs(m) < 100 else f"{m:.0f}"
 
 
-def cmd_report(a):
+def load_results():
+    """All results, except runs of an arm that saw another version of a skill than its newest run did. Averaging versions
+    hides what the current one does. Also returns a line for each arm that lost runs this way."""
     recs = [json.loads(f.read_text()) for f in sorted(RESULTS.glob("*/*/*.json"))]
+    arm = lambda r: f"{r['scenario']}/{r['arm']}/{r['model']}"
+    newest = {arm(r): r.get("skill_hashes") for r in sorted(recs, key=lambda r: r.get("stamp", ""))}
+    keep = [r for r in recs if r.get("skill_hashes") == newest[arm(r)]]
+    old = Counter(arm(r) for r in recs if r.get("skill_hashes") != newest[arm(r)])
+    return keep, [f"{n} older run(s) of {name} left out: a skill has changed since" for name, n in sorted(old.items())]
+
+
+def cmd_report(a):
+    recs, left_out = load_results()
     if a.model:
         recs = [r for r in recs if r["model"] == a.model]
     for sc in S.SCENARIOS:
@@ -381,6 +393,8 @@ def cmd_report(a):
         for model in sorted({r["model"] for r in recs if r["scenario"] == sc}):
             rs = [r for r in recs if r["scenario"] == sc and r["model"] == model]
             report_table(sc, model, rs)
+    for line in left_out:
+        print("\n" + line)
 
 
 def report_table(sc, model, rs):
@@ -451,7 +465,7 @@ def cmd_summary(a):
     --gate exits 1 on any loss not already recorded in gate-baseline.json, or worse than recorded there, and on any
     treatment arm with results that cannot be compared (no base arm results, or a run without a headline value on either side).
     """
-    recs = [json.loads(f.read_text()) for f in sorted(RESULTS.glob("*/*/*.json"))]
+    recs, left_out = load_results()
     if not recs:
         sys.exit(f"no results in {RESULTS}")
     known = json.loads(GATE_BASELINE.read_text()) if GATE_BASELINE.exists() else {}
@@ -487,6 +501,8 @@ def cmd_summary(a):
                 tk = None if tb is None or ta is None else ta - tb
                 print(f"| {sc} | {model} | {arm} vs {base_arm} | {key} | {cell(mb, '.2f')} | {cell(ma, '.2f')} | {cell(lift, '+.2f')} "
                       f"| {'-' if w is None else f'x{w:.1f}'} | {cell(tk, '+.0f')} | {len(b)}v{len(ar)} |")
+    for line in left_out:
+        print("\n" + line)
     blind_lines = [f"{name}: not comparable, {why}" for name, why in blind.items()]
     if a.update_baseline:
         changes = list(baseline_changes(known, lifts, losses))

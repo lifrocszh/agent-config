@@ -75,3 +75,12 @@ def test_run_says_so_when_a_grader_crashes(fake_run, monkeypatch, capsys):
         fake_run("s5", "base")
     assert "grader crashed in 1 of 1" in str(e.value.code)
     assert "in crash" in capsys.readouterr().err  # where, not only what
+
+
+# ---------------- what may be averaged ----------------
+def test_runs_of_an_older_skill_do_not_hide_a_loss(tmp_path):
+    old, new = dict(skill_hashes={"blast-radius": "old"}), dict(skill_hashes={"blast-radius": "new"}, stamp="20270201-000000-1")
+    code, out = gate(tmp_path, rec("base", 5, 0.8), rec("skill", 5, 1.0, **old), rec("skill", 5, 0.6, **new))
+    assert code == 1 and "| 0.80 | 0.60 | -0.20 |" in out and "5v5" in out, out
+    assert "5 older run(s) of s3/skill/m left out" in out
+    assert "| skill | 5 | 0.6 |" in cli(tmp_path, [], "report", "s3")[1]
