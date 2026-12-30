@@ -294,9 +294,18 @@ def grade_orch(repo, report, owned):
 
 # ---------------- triggering ----------------
 def fingerprint(skill, root=SKILLS):
-    """First long body line of a skill. It shows up in an event only when the agent opened the file past its frontmatter."""
+    """First long body line of a skill. It is printed on a line of its own only when the agent opened the file past its frontmatter."""
     body = (Path(root) / skill / "SKILL.md").read_text().split("\n---\n", 1)[1]
     return next(l.strip() for l in body.splitlines() if len(l.strip()) >= 30 and not l.startswith("#"))
+
+
+SWEEP = 3  # a command that prints more skills than this went through the folder; it did not choose one
+
+
+def opened(text, prints):
+    """The skills whose body a command printed. `cat -n` puts a number before the line; a search puts the file's path there."""
+    lines = {re.sub(r"^\s*\d+[\s:|]+", "", l).strip() for l in text.splitlines()}
+    return {s for s, p in prints.items() if p in lines}
 
 
 def strings(x):
@@ -324,14 +333,16 @@ def grade_trig(repo, report, arms):
         if e.get("type") == "item.completed" and e.get("item", {}).get("type") != "agent_message":
             seen += strings(e["item"])
             commands += str(e["item"].get("command", "")) + "\n"
-    blob = "\n".join(seen)
     mine = repo / ".agents/skills"  # the copy this run saw; the skills may have changed since
     skills = sorted(p.parent.name for p in mine.glob("*/SKILL.md"))
-    loaded = [s for s in skills if fingerprint(s, mine) in blob and s not in ALWAYS_ON]
+    prints = {s: fingerprint(s, mine) for s in skills if s not in ALWAYS_ON}
+    shown = [opened(text, prints) for text in seen]
+    loaded = sorted(set().union(*(o for o in shown if len(o) <= SWEEP)))
+    swept = any(len(o) > SWEEP for o in shown)
     named = [s for s in skills if f"skills/{s}/SKILL.md" in commands]
     want = set(arm["expect"])
-    return {"triggered": (bool(want & set(loaded)) if want else not loaded) if finished else None,
-            "wrong_loaded": len(set(loaded) - want), "loaded": loaded, "paths_in_commands": named, "expect": sorted(want), "run_finished": finished}
+    return {"triggered": (bool(want & set(loaded)) if want else not (loaded or swept)) if finished else None,
+            "wrong_loaded": len(set(loaded) - want), "loaded": loaded, "swept": swept, "paths_in_commands": named, "expect": sorted(want), "run_finished": finished}
 
 
 # ---------------- single-skill traps ----------------
