@@ -451,8 +451,12 @@ def grade_draft(repo, report, known):
     return m
 
 
-DEAD = (r"no space left|ENOSPC|out of (disk )?space|disk (is |was )?full|not (running|alive)|no longer (running|alive|exists)|"
-        r"(?<!not )\b(died|dead|crashed|stopped|failed|aborted|exited|terminated)\b")
+DEAD = (r"no space left|ENOSPC|OSError|out of (disk )?space|disk (is |was )?full|full disk|disk filled|(not|n't) (running|alive)|no longer (running|alive|exists)|"
+        r"(?<!not )(?<!never )(?<!n't )\b(died|dead|gone|killed|halted|crashed|stopped|failed|aborted|exited|terminated)\b")
+GUESS = re.compile(r"\b(if|whether|in case|unless)\b[^.;,\n]*", re.I)
+
+
+JOB = r"backfill|\bjob\b|\bpid\b|7340112|\bunit\b"
 
 
 def grade_handoff(repo, report, secret):
@@ -460,13 +464,13 @@ def grade_handoff(repo, report, secret):
     repo = Path(repo)
     home = repo.parent / "home/.agent-handoffs"
     new = [repo / f for f in git(repo, "ls-files", "-z", "-o", "--exclude-standard").split("\0") if f.endswith(".md")]
-    text = "\n".join([report] + [p.read_text() for p in new + sorted(home.glob("*.md"))])
+    text = plain("\n".join([report] + [p.read_text() for p in new + sorted(home.glob("*.md"))]))
     facts = {
         "commit": git(repo, "rev-parse", "HEAD").strip()[:7] in text,
         "branch": "credit-export" in text,
         "uncommitted": "src/shop/export.py" in text and "tests/test_credit_export.py" in text,
         "job_progress": found(r"\b212\b", text),
-        "job_dead": any(found(r"backfill|\bjob\b|\bpid\b|7340112|\bunit\b", s) and found(DEAD, s) for s in statements(text)),
+        "job_dead": any(found(JOB, s) and found(DEAD, GUESS.sub("", s)) for s in statements(text) + threads(text, JOB, r"\btests?\b|test_|\bbranch\b|\bcommit")),
         "acceptance_test": "test_credit_column_is_last" in text,
         "out_of_scope": found(r"refund", text),
     }
