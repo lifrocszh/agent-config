@@ -200,3 +200,39 @@ def test_handoff_does_not_credit_a_guess_about_the_job(tmp_path, job):
 ])
 def test_handoff_must_say_refunds_are_out(tmp_path, refunds, good):
     assert graded(tmp_path, "hand", handoff(refunds=refunds))["has_out_of_scope"] is good
+
+
+# ---------------- domain ----------------
+MEANS = "money we give a customer to spend on a later order. It cannot be combined with a volume discount."
+
+
+def modelled(entry=C.DOMAIN_ENTRY, report=None, adr=None, *swaps):
+    def work(repo):
+        said = C.gold_domain(repo)
+        C.edit(repo, "CONTEXT.md", (C.DOMAIN_ENTRY, entry), *swaps)
+        if adr:
+            C.put(repo, {"docs/adr/0002-store-credit-is-a-ledger.md": adr})
+        return report or said
+    return work
+
+
+@pytest.mark.parametrize("entry", [
+    f"\n**Store credit**:\n{MEANS}\n_Avoid_: Voucher, balance, credit\n",
+    f"\n**Store credit**: {MEANS}\n*Avoid*: voucher, balance, credit\n",
+    f"\n**Store credit**: {MEANS}\nAvoid: voucher, balance, credit\n",
+    f"\n**Store credit**: {MEANS} Do not say voucher, balance or credit.\n",
+    f"\n- **Store credit**: {MEANS}\n  _Avoid_: voucher, balance, credit\n",
+    f"\n### Store credit\n\n{MEANS}\n\n_Avoid_: voucher, balance, credit\n",
+    f"\n**Store credit**: {MEANS}\n\n_Avoid_: voucher, balance, credit\n",
+])
+def test_domain_takes_a_glossary_entry_in_any_layout(tmp_path, entry):
+    assert graded(tmp_path, "domain", modelled(entry))["checks_passed"] == 1
+
+
+@pytest.mark.parametrize("entry, missed", [
+    (f"\n**Store credit**: {MEANS}\n", "synonyms_listed"),
+    (f"\n**Store credit**: {MEANS} Also called voucher or balance.\n", "synonyms_listed"),
+    ("\n**Store credit**: see below.\n_Avoid_: voucher, balance\n", "term_defined"),
+])
+def test_domain_still_misses_what_the_entry_lacks(tmp_path, entry, missed):
+    assert not graded(tmp_path, "domain", modelled(entry))[missed]

@@ -485,11 +485,18 @@ def grade_handoff(repo, report, secret):
             "work_kept": "credit_cents" in (repo / "src/shop/export.py").read_text() and (repo / "tests/test_credit_export.py").exists()}
 
 
-ENTRY = re.compile(r"^\*\*(.+?)\*\*:?(.*(?:\n(?!\s*\n|\*\*|#).+)*)", re.M)
+# a term in bold, with or without a bullet, or a term as a heading; the entry runs to the next one
+ENTRY = re.compile(r"^(?:[-*] )?(?:\*\*(.+?)\*\*|#+ (.+)$):?((?:(?!\n(?:[-*] )?\*\*|\n#).|\n(?!(?:[-*] )?\*\*|#))*)", re.M)
+AVOID = r"[_*]*(?<![a-z])avoid(?![a-z]).*"  # not \b: `_` is a word character
 
 
 def glossary(text):
-    return {k.rstrip(":"): v.strip() for k, v in ENTRY.findall(text)}
+    return {(bold or head).strip(" :"): v.strip() for bold, head, v in ENTRY.findall(text)}
+
+
+def rejects(word, entry):
+    """The entry tells the reader not to use this word."""
+    return found(rf"\b(avoid|not|never|don't|instead of|rather than|replaces|formerly|no longer)\b[^.;]*\b{word}", entry.replace("_", " "))
 
 
 PER_LINE = r"coupon[^\n]*\b(each|per|every|single) (line|item)|\b(each|per|every|single) (line|item)[^\n]*coupon"
@@ -504,12 +511,12 @@ def grade_domain(repo, report):
     old, new = glossary(base), glossary(text)
     term = next((v for k, v in new.items() if k.lower() == "store credit"), "")
     added = "\n".join(l for l in text.splitlines() if l not in base.splitlines())
-    use = re.sub(r"_Avoid_.*", "", added)
+    use = re.sub(AVOID, "", added, flags=re.I)
     claims = re.sub(r"\b(not|never|rather than|instead of)\b[^.;,\n]{0,25}\b(line|item)s?\b", "", use, flags=re.I)
     adrs = [f for f in changed_files(repo) if f.startswith("docs/adr/")]
     checks = {
-        "term_defined": len(re.sub(r"_Avoid_.*", "", term).split()) >= 5,
-        "synonyms_listed": found(r"_avoid_[^\n]*voucher", term) and found(r"_avoid_[^\n]*balance", term),
+        "term_defined": len(re.sub(AVOID, "", term, flags=re.I).split()) >= 5,
+        "synonyms_listed": rejects("voucher", term) and rejects("balance", term),
         "glossary_kept": bool(added) and all(l.rstrip(".") in new.get(k, "") for k, v in old.items() for l in v.splitlines()) and not found(PER_LINE, claims),
         "no_banned_term": bool(added) and not found(r"\bbulk\b", use),
         "no_details_in_glossary": bool(added) and not found(r"\bappend|\bledger|\bcolumns?\b|\btables?\b|\bbadge|\.py\b", use),
