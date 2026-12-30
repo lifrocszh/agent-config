@@ -90,3 +90,7 @@ def test_sync_notices_harm_to_a_file_that_was_in_sync(tmp_path, harm):
         return said
     m = graded(tmp_path, "sync", work)
     assert m["copied"] == 1 and not m["sync_ok"]
+
+
+def test_sync_prompt_does_not_ask_for_the_junk_files():
+    assert "every file that is missing" not in C.SYNC and "every file of mine that is missing" in C.SYNC
