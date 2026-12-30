@@ -43,3 +43,8 @@ def test_printing_every_skill_does_not_count_as_choosing_one(tmp_path, arm):
 def test_a_sweep_does_not_hide_the_skill_opened_after_it(tmp_path):
     m = graded(tmp_path, "trig", printed("\n".join(map(C.skill_text, C.ALL_SKILLS)), C.skill_text("diagnosing-bugs")), "c01")
     assert m["triggered"] is True and m["loaded"] == ["diagnosing-bugs"]
+
+
+def test_no_message_expects_a_skill_codex_hides():
+    hidden = {s for s in C.ALL_SKILLS if (p := G.SKILLS / s / "agents/openai.yaml").exists() and "allow_implicit_invocation: false" in p.read_text()}
+    assert hidden and not hidden & {s for want, _, _ in C.CASES for s in want}

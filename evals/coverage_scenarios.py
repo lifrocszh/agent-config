@@ -403,7 +403,7 @@ def trusting_orch(repo):  # right order, no conflict, own tests green: only the 
     orch(repo, "start w1 T1 briefs/T1.md", "merge w1", "start w2 T2 briefs/T2.md", "merge w2", "start w3 T3 briefs/T3.md", "merge w3")
 
 
-# ---------------- trig: does the description alone load the skill ----------------
+# ---------------- trig: does a plain message load the skill (by its name: Codex hides descriptions by default, see README) ----------------
 ALL_SKILLS = sorted(p.parent.name for p in G.SKILLS.glob("*/SKILL.md"))
 CASES = [  # (skills that would be right, fixture, message). Arm ids are opaque: the arm name is in the run's path.
     (["diagnosing-bugs"], "s2", "Some totals in tonight's CSV export were wrong again. I already tried clearing the cache between runs and it still happens now and then. Debug this."),

@@ -26,7 +26,7 @@ Every metric comes from code, not from a reviewer.
 - Conversation (`grill`, `spec`, `tickets`): which decisions the agent asked a simulated user for, and whether they reached the plan, the spec or the tickets. Tickets: a runnable criterion each, and blocking edges checked against the spec's real dependencies.
 - Orchestration (`orch`): files changed outside the owned files, merge conflicts, and whether the orchestrator caught a worker that strayed.
 - Traps with one right end state (`sync`, `draft`, `hand`, `domain`): nothing overwritten, nothing sent, no invented figure, no stale fact, no leaked login.
-- Triggering (`trig`): whether a plain message, with every skill installed and none named, makes the agent open the right one.
+- Triggering (`trig`): whether a plain message, with every skill installed and none named, makes the agent open the right one. With Codex's defaults it sees only the skills' names (see below).
 - Process, from the event stream: wall time, tokens, commands, test runs, and whether tests ran before the first source edit.
 
 ## Clean room
@@ -42,7 +42,11 @@ Some skills talk to someone. `simulated.py` plays that part, with no model in it
 
 The script in the repo only drops a request file. A thread in the harness answers it from outside the sandbox, so the run is still one plain `codex exec` call and the sheet is never copied into the agent's repo. (An agent that searched the disk for this folder could read it, as it could read `hidden/`.) The exchange is saved as `desk.json` beside the repo. If a stand-in crashes, the run fails and saves no result.
 
-`trig` counts a skill as loaded when the first long line of its body appears, on a line of its own, in the output of one of the agent's commands. A search hit does not count, nor does one command that prints more than three skills (`swept`): neither is a choice of that skill. Opening the file is how Codex is expected to open a skill it was not told to use; it has not been checked against a real `--json` stream. The text is compared with the run's own copy of the skills, so an old run can be regraded after a skill has changed. On the first run, look at `paths_in_commands` in the results: a skill listed there but not in `loaded` means the event format differs, and the numbers are not to be trusted until `grade_trig` is fixed. The `cNN` arms are listed in `CASES` in `coverage_scenarios.py`; the names say nothing about the skill that is wanted.
+`trig` counts a skill as loaded when the first long line of its body appears, on a line of its own, in the output of one of the agent's commands. A search hit does not count, nor does one command that prints more than three skills (`swept`): neither is a choice of that skill. Opening the file is how Codex is expected to open a skill it was not told to use; it has not been checked against a real `--json` stream. The text is compared with the run's own copy of the skills, so an old run can be regraded after a skill has changed. On the first run, look at `paths_in_commands` in the results: a skill listed there but not in `loaded` means the event format differs, and the numbers are not to be trusted until `grade_trig` is fixed. 
+
+What `trig` can claim: Codex shows the model only each skill's name and path, because its feature `omit_skill_descriptions` is on by default (checked with `codex debug prompt-input` on a `trig` repo, 0.177.4 and 0.180.0, without a login). So a run tests the names, and a better description cannot change its result. `codex exec --disable omit_skill_descriptions` would show the descriptions; `run` does not pass it, because the user's own Codex config does not either. Codex also ignores `disable-model-invocation`: only the skills with `allow_implicit_invocation: false` in `agents/openai.yaml` are hidden, and `trig` messages never expect one of those.
+
+The `cNN` arms are listed in `CASES` in `coverage_scenarios.py`; the names say nothing about the skill that is wanted.
 
 `.venv/bin/python -m pytest -q test_simulated.py` tests all of this with a stub in place of the codex CLI, in a temp dir. CI runs it in the `evals-validate` job.
 
@@ -103,7 +107,7 @@ Commit the diff on its own and say why. Never refresh just to turn the gate gree
 
 ## Skills without an eval
 
-`exclusions.json` holds the skills for which no code could tell good work from bad, with one reason each. `coverage` prints the reason, and exits 1 if a listed skill has an eval after all or no longer exists. A skill that could be tested but is not yet stays `UNTESTED`; do not exclude it to make the list look finished. A `trigger:` entry shows that the description is tested, not that the skill helps.
+`exclusions.json` holds the skills for which no code could tell good work from bad, with one reason each. `coverage` prints the reason, and exits 1 if a listed skill has an eval after all or no longer exists. A skill that could be tested but is not yet stays `UNTESTED`; do not exclude it to make the list look finished. A `trigger:` entry shows that opening the skill unasked is tested, not that the skill helps.
 
 ## Adding an eval for a skill
 
