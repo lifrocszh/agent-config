@@ -109,3 +109,14 @@ def test_every_treatment_arm_finds_its_skills_in_the_repo(tmp_path):
         harness.build_repo(tmp_path / sc / "repo", sc, arm)
         for s in spec["arms"][arm]["skills"]:
             assert (tmp_path / sc / "repo/.agents/skills" / s / "SKILL.md").exists(), (sc, arm, s)
+
+
+def test_the_gate_points_out_runs_from_two_versions_of_the_evals(tmp_path):
+    """A changed grader or fixture between the baseline runs and the skill runs looks like a lift or a loss."""
+    code, out = gate(tmp_path, rec("base", 3, 0.5, evals_version="a"), rec("skill", 3, 0.9, evals_version="b"))
+    assert code == 0 and "NOTE: s3/skill/m: its runs and those of base come from 2 versions of evals/" in out, out
+
+
+def test_a_result_records_the_version_of_the_evals(fake_run):
+    [r] = fake_run("s5", "base")
+    assert r["evals_version"] == harness.evals_version()

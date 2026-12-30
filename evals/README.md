@@ -82,6 +82,7 @@ uv sync   # once; also runs on its own at the start of a cloud session
 | An arm has results but no comparison: its no-skill arm has no results, or the headline metric is null in any run of either arm (its grader crashed), or its runs used more than one effort | Fails. A loss could hide there. Run the missing arm, or fix the grader and regrade |
 | A listed loss is gone, or better than recorded by more than 0.01 | Passes with a `NOTE:`. Refresh the baseline, or a slide back to the old value will pass |
 | A listed entry has no results | Passes with a `NOTE:`. The entry excuses nothing in this set, and a partial `EVAL_RESULTS` set is normal. Remove the entry if the arm is gone |
+| The runs compared were made or regraded with different versions of `evals/` (its code, fixtures or hidden tests) | Passes with a `NOTE:`. If the scenario or its grader changed in between, the lift means nothing: rerun or regrade both arms |
 
 CI shows each `NOTE:` as a warning on the pull request.
 

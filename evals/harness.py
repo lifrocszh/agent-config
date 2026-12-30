@@ -68,6 +68,16 @@ def skill_hash(name, root=None):
     return h.hexdigest()[:10]
 
 
+def evals_version():
+    """Changes with any prompt, fixture, hidden test or grader: scores from two versions may not be comparable."""
+    h = hashlib.sha256()
+    files = [f for f in HERE.glob("*.py") if not f.name.startswith("test_")] + [f for d in ("hidden", "hard_fixture") for f in (HERE / d).rglob("*")]
+    for f in sorted(files):
+        if f.is_file() and "__pycache__" not in f.parts:
+            h.update(f.relative_to(HERE).as_posix().encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()[:10]
+
+
 def build_repo(dest, sc, arm):
     spec, a = S.SCENARIOS[sc], S.SCENARIOS[sc]["arms"][arm]
     dest = Path(dest)
@@ -205,6 +215,7 @@ def one(sc, arm, rep, stamp, model, effort, timeout):
     (run_dir / "prompt.txt").write_text(prompt)
     a = S.SCENARIOS[sc]["arms"][arm]
     hashes = {s: skill_hash(s, run_dir / "repo/.agents/skills") for s in a["skills"]}  # now: the skill may be edited during the run
+    version = evals_version()
     with simulated.serving(run_dir / "repo", S.SCENARIOS[sc].get("host")):
         wall = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
     proc = process_metrics(run_dir / "events.jsonl", wall)
@@ -214,7 +225,7 @@ def one(sc, arm, rep, stamp, model, effort, timeout):
         metrics = {"GRADER_ERROR": repr(e)}
         traceback.print_exc()
     rec = dict(scenario=sc, arm=arm, rep=rep, level=S.SCENARIOS[sc]["level"], env=a["env"], skills=a["skills"],
-               skill_hashes=hashes, model=model, effort=effort, stamp=stamp,
+               skill_hashes=hashes, evals_version=version, model=model, effort=effort, stamp=stamp,
                process=proc, metrics=metrics, run_dir=str(run_dir.relative_to(WORK)))
     out = RESULTS / sc / arm
     out.mkdir(parents=True, exist_ok=True)
@@ -272,6 +283,7 @@ def cmd_regrade(a):
             print("skipped (run dir not on this machine)", f.relative_to(RESULTS))
             continue
         r["metrics"] = grade_run(rd, r["scenario"])
+        r["regraded_with"] = evals_version()  # evals_version stays: the fixture and the prompt are still those of the run
         f.write_text(json.dumps(r, indent=1, default=str))
         print("regraded", f.relative_to(RESULTS))
 
@@ -470,7 +482,7 @@ def cmd_summary(a):
     if not recs:
         sys.exit(f"no results in {RESULTS}")
     known = json.loads(GATE_BASELINE.read_text()) if GATE_BASELINE.exists() else {}
-    lifts, losses, worse, blind = {}, {}, [], {}
+    lifts, losses, worse, blind, mixed = {}, {}, [], {}, []
     print("| scenario | model | arm | headline | baseline | arm | lift | extra wall | extra tokens out | n |\n|---|---|---|---|---|---|---|---|---|---|")
     for sc, (key, _) in GATE.items():
         for model in sorted({r["model"] for r in recs if r["scenario"] == sc}):
@@ -494,6 +506,10 @@ def cmd_summary(a):
                     blind[name] = "efforts differ: " + ", ".join(efforts)
                 else:
                     lifts[name] = lift
+                    versions = len({(r.get("evals_version"), r.get("regraded_with")) for r in b + ar})
+                    if versions > 1:
+                        mixed.append(f"{name}: its runs and those of {base_arm} come from {versions} versions of evals/; "
+                                     f"rerun them if the prompt, fixture or grader of {sc} changed")
                     if lift < -0.01:
                         losses[name] = round(lift, 4)
                         if lift < known.get(name, 0) - 0.01:
@@ -514,7 +530,7 @@ def cmd_summary(a):
         print(f"wrote {len(losses)} known loss(es) to {GATE_BASELINE.name}")
     elif a.gate:
         print()
-        for note in baseline_notes(known, lifts, losses, blind):
+        for note in [*baseline_notes(known, lifts, losses, blind), *mixed]:
             print("NOTE: " + note)  # checks.yml turns these lines into warnings
         if worse or blind:
             print("GATE FAILED: worse than gate-baseline.json, or not comparable.\n" + "\n".join(worse + blind_lines))
