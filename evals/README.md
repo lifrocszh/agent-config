@@ -187,6 +187,7 @@ coverage_scenarios.py, coverage_graders.py   scenarios that need them, trigger c
 coverage_attacks.py   more oracles for them, in both directions
 exclusions.json skills that get no eval, with the reason
 test_simulated.py   tests of the stand-ins and of a whole run, with a stub codex
+test_traps.py   answers the graders of orch, sync, draft, hand, domain and trig must take or refuse
 hidden/         held-out acceptance tests
 hard.py         the hard variants: prompts, arms, fixtures, oracles
 hard_graders.py their graders
