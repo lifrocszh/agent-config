@@ -155,6 +155,7 @@ What the first pilot (recorded in issue #1) does and does not show:
 - Ceiling effect. The tasks are too easy: the baseline solves most of them, so a skill cannot show lift on correctness. The only outcome lift was in review (scope creep, vocabulary). Process lift is real: tests ran first.
 - Skills cost 1.3x to 3x wall time and more tokens for no measured correctness gain on these tasks.
 - n is 2 to 3 per arm, one task family, skills named in the prompt, and git is read-only in the sandbox, so commit and PR steps could not run. Treat gaps of one run as noise.
+- `test_runs` and `tests_before_src_edit` in the pilot results came from a looser reading of the commands: `cat pytest.ini` counted as a test run, and a source file written by Python or by a file name after `cd src` was not seen as an edit. The event streams are not in git, so the "tests ran first" result cannot be checked again from here.
 - Three grader or fixture flaws were found and fixed during the pilot. That is why `validate` is the first step of every run.
 
 ## Results in git

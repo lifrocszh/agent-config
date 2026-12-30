@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -89,6 +90,71 @@ def build_repo(dest, sc, arm):
     return S.prompt(sc, a["env"], a["skills"])
 
 
+HEREDOC = re.compile(r"""<<-?\s*(['"\\]*)(\w+)\1([^\n]*)\n.*?\n\s*\2(?=\s|$)""", re.S)
+SHELLS = {"bash", "sh", "zsh"}
+
+
+def shell_commands(line):
+    """The simple commands in a shell line, each as a list of words. Here-document bodies are left out, `bash -c "..."` is
+    opened, and a redirect stays in the list as `>`. Enough to tell `pytest` from `cat pytest.ini`; not a full parser."""
+    def words(text):
+        lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>\n")
+        lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
+        out = []
+        try:
+            for w in lex:
+                if w and set(w) <= set(";&|()\n"):
+                    yield out
+                    out = []
+                else:
+                    out.append(w)
+        except ValueError:  # unbalanced quotes
+            pass
+        yield out
+
+    first = next(words(line), [])
+    if len(first) > 2 and Path(first[0]).name in SHELLS and re.fullmatch(r"-\w*c", first[1]):
+        yield from shell_commands(first[2])
+        return
+    for w in words(HEREDOC.sub(r"\3\n", line)):
+        while w and (re.match(r"\w+=", w[0]) or w[0] in ("env", "time", "then", "do", "timeout")):
+            w = w[2 if w[0] == "timeout" else 1:]
+        if w[:2] == ["uv", "run"]:
+            w = w[2:]
+            while w and w[0].startswith("-"):
+                w = w[2 if w[0] in ("--with", "--python", "-p", "--project", "--group", "--extra") else 1:]
+        if w:
+            yield [Path(w[0]).name if "/" in w[0] and w[0] != "./check" else w[0], *w[1:]]
+
+
+def runs_tests(line):
+    for w in shell_commands(line):
+        module = w[w.index("-m") + 1:][:1] if w[0].startswith("python") and "-m" in w else []
+        if (w[0] in ("pytest", "./check") or module in (["pytest"], ["unittest"]) or w[0] in SHELLS and w[1:2] in (["check"], ["./check"])) \
+                and not {"--version", "--help"} & set(w):
+            return True
+    return False
+
+
+def edits_source(it):
+    in_src = re.compile(r"(^|/)src/")
+    if it.get("type") == "file_change":
+        return it.get("status") != "failed" and any(re.search(r"(^|/repo/)src/", str(c.get("path"))) for c in it.get("changes") or [])
+    line, inside = str(it.get("command", "")), False
+    for w in shell_commands(line):
+        targets = [b for a, b in zip(w, w[1:]) if a in (">", ">>", "&>")]
+        if w[0] == "tee" or w[0] in ("sed", "perl") and any(re.match(r"-\w*i", x) for x in w[1:]):
+            targets += w[1:]
+        elif w[0] in ("mv", "cp"):
+            targets += w[-1:]
+        if w[0] == "cd" and len(w) > 1:
+            inside = bool(in_src.search(w[1] + "/"))
+        if any(in_src.search(x) or inside and not x.startswith(("/", "&")) for x in targets):
+            return True
+    return bool(re.search(r"^(\*\*\* (Add|Update|Delete) File:|\+\+\+) \S*\bsrc/", line, re.M)
+                or re.search(r"""\.write_text\(|\.write\(|\bopen\([^)\n]*,\s*['"][wa]""", line) and re.search(r"""['"]([^'"\s]*/)?src/\w""", line))
+
+
 def process_metrics(events_path, wall):
     n_cmd = tests = 0
     first_test = first_edit = None
@@ -100,23 +166,21 @@ def process_metrics(events_path, wall):
                 e = json.loads(line)
             except Exception:
                 continue
+            if not isinstance(e, dict):
+                continue
             if e.get("type") == "turn.completed":
                 u = e.get("usage", {})
                 tok = {k: tok.get(k, 0) + u.get(f"{k}put_tokens", 0) for k in ("in", "out")}
             if e.get("type") != "item.completed":
                 continue
-            it = e.get("item", {})
+            it = e.get("item") or {}
             idx += 1
-            blob = json.dumps(it)
             if it.get("type") == "command_execution":
                 n_cmd += 1
-                cmd = it.get("command", "")
-                if any(k in cmd for k in ("pytest", "./check", "unittest")):
+                if runs_tests(str(it.get("command", ""))):
                     tests += 1
                     first_test = idx if first_test is None else first_test
-                if any(k in cmd for k in ("apply_patch", "cat >", "tee ", "sed -i")) and "src/" in blob:
-                    first_edit = idx if first_edit is None else first_edit
-            elif it.get("type") == "file_change" and "src/" in blob:
+            if edits_source(it):
                 first_edit = idx if first_edit is None else first_edit
     return {"wall_s": round(wall), "tokens_in": tok.get("in"), "tokens_out": tok.get("out"), "n_commands": n_cmd, "test_runs": tests,
             "tests_before_src_edit": bool(first_test and (first_edit is None or first_test < first_edit))}

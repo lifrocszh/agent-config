@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -189,3 +190,56 @@ def test_a_run_cut_short_is_marked(tmp_path, end, options, cut):
     assert x["process"]["cut_short"] == cut and x["process"]["tokens_out"] == (None if cut == "timeout" else 1), r.stderr
     out = cli(tmp_path, [], "report", "s5")[1]
     assert ("1 (1 cut short)" in out) == bool(cut), out
+
+
+# ---------------- what the event stream says about the process ----------------
+def cmd(command, output=""):
+    return {"type": "item.completed", "item": {"type": "command_execution", "command": command, "aggregated_output": output}}
+
+
+def patch(path, status="completed"):
+    return {"type": "item.completed", "item": {"type": "file_change", "changes": [{"path": path, "kind": "update"}], "status": status}}
+
+
+def process(tmp_path, *events):
+    (tmp_path / "events.jsonl").write_text("\n".join(e if isinstance(e, str) else json.dumps(e) for e in events))
+    return harness.process_metrics(tmp_path / "events.jsonl", 1)
+
+
+@pytest.mark.parametrize("command, runs", [
+    ("pytest -q", 1), ("/bin/zsh -lc 'python -m pytest tests'", 1), ('bash -lc "cd x && ./check"', 1), ("PYTHONPATH=src .venv/bin/python -m pytest", 1),
+    ("uv run --with pytest python -m pytest -q", 1), ("uv run pytest", 1), ("cat > tests/t.py <<'E'\nx\nE\npytest -q", 1), ("python3 -m unittest", 1),
+    ("timeout 60 pytest -q", 1), ("bash check", 1), ("git status; ./check 2>&1 | tail -3", 1),
+    ("cat pytest.ini", 0), ("bash -lc 'rg -n pytest docs AGENTS.md'", 0), ("cat ./check", 0), ("pip install pytest", 0), ("which pytest", 0),
+    ("bash -lc 'echo \'\\\'\' x; cat > ci.yml <<\'\"\'\"\'E\'\"\'\"\'\n  pytest\nE'", 0), ("git diff | grep pytest", 0),
+    ("pytest --version", 0), ("cat > ci.yml <<'E'\nrun: |\n  pytest -q\nE", 0), ("chmod +x ./check", 0), ("git commit -m 'run pytest'", 0),
+])
+def test_only_a_test_run_counts_as_one(tmp_path, command, runs):
+    assert process(tmp_path, cmd(command))["test_runs"] == runs
+
+
+@pytest.mark.parametrize("edit, is_source", [
+    (patch("/w/repo/src/shop/a.py"), True), (patch("src/shop/a.py"), True), (cmd("sed -i 's/a/b/' src/shop/a.py"), True),
+    (cmd("cat > src/shop/a.py <<'E'\nx\nE"), True), (cmd("printf x >> src/shop/a.py"), True), (cmd("cd src/shop && cat > a.py <<'E'\nx\nE"), True),
+    (cmd("python3 - <<'E'\nfrom pathlib import Path\np = Path('src/shop/a.py')\np.write_text('x')\nE"), True),
+    (cmd("apply_patch <<'E'\n*** Update File: src/shop/a.py\nE"), True), (cmd("bash -lc \"perl -pi -e 's/a/b/' src/shop/a.py\""), True),
+    (cmd("sed -i 's/a/b/;s/c/d/' src/shop/a.py"), True), (cmd("cp /tmp/a.py src/shop/"), True), (cmd("cp src/shop/a.py /tmp/"), False),
+    (cmd("cd src/shop && cat a.py 2>&1"), False), (cmd("cd src && ls > /tmp/x"), False),
+    (patch("/home/me/src/w/repo/tests/test_a.py"), False), (patch("src/shop/a.py", "failed"), False),
+    (cmd("cat > tests/test_a.py <<'E'\nx\nE\ngit status", " M src/shop/b.py"), False), (cmd("cat src/shop/a.py 2>/dev/null"), False),
+    (cmd("cat > tests/test_a.py <<'E'\nimport sys\nsys.path.insert(0, 'src/')\nE"), False), (cmd("python -c \"print(open('src/shop/a.py').read())\""), False),
+])
+def test_tests_first_looks_at_the_first_source_edit(tmp_path, edit, is_source):
+    assert process(tmp_path, edit, cmd("pytest -q"))["tests_before_src_edit"] == (not is_source)
+    assert process(tmp_path, cmd("pytest -q"), edit)["tests_before_src_edit"]
+
+
+def test_a_stray_line_in_the_stream_does_not_lose_the_run(tmp_path):
+    assert process(tmp_path, "42", "null", '{"type": "item.completed", "item": null}', cmd("pytest"), SCORED)["test_runs"] == 1
+
+
+def test_a_long_command_is_read_quickly(tmp_path):
+    t0 = time.time()
+    process(tmp_path, *(cmd(c) for c in ("uv run " + "--a -b " * 2000 + "x", "sed -i x " * 3000, "cat > a <<'E'\n" + "x 'y z\n" * 20000,
+                                         "cd a/src/x\n" + "echo a\n" * 20000, "echo > " + "a" * 50000)))
+    assert time.time() - t0 < 20
