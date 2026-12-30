@@ -209,15 +209,22 @@ def grade_run(run_dir, sc):
 
 
 def one(sc, arm, rep, stamp, model, effort, timeout):
-    run_dir = WORK / "runs" / stamp / sc / f"{arm}-{rep}"
+    # The agent can see its own path, so that has a random name. A readable link to it is made when the agent is done.
+    run_dir = WORK / "runs" / stamp / os.urandom(4).hex()
     run_dir.mkdir(parents=True)
     prompt = build_repo(run_dir / "repo", sc, arm)
     (run_dir / "prompt.txt").write_text(prompt)
     a = S.SCENARIOS[sc]["arms"][arm]
     hashes = {s: skill_hash(s, run_dir / "repo/.agents/skills") for s in a["skills"]}  # now: the skill may be edited during the run
     version = evals_version()
-    with simulated.serving(run_dir / "repo", S.SCENARIOS[sc].get("host")):
-        wall = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
+    try:
+        with simulated.serving(run_dir / "repo", S.SCENARIOS[sc].get("host")):
+            wall = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
+    finally:
+        link = WORK / "runs" / stamp / sc / f"{arm}-{rep}"
+        link.parent.mkdir(exist_ok=True)
+        link.symlink_to(Path("..") / run_dir.name)
+        run_dir = link
     proc = process_metrics(run_dir / "events.jsonl", wall)
     try:
         metrics = grade_run(run_dir, sc)

@@ -160,3 +160,21 @@ def test_arms_take_turns(fake_run):
     order = []
     fake_run("s5", None, lambda run_dir, repo, prompt: order.append("skill" if "Skills available" in prompt else "base"), reps=3)
     assert order == ["base", "skill"] * 3
+
+
+def test_the_agents_path_does_not_name_the_scenario_or_the_arm(fake_run, tmp_path):
+    """`pwd` used to print .../uc1/chain-no-review-0/repo: it told the agent which skill had been taken away."""
+    seen = []
+    [r] = fake_run("uc1", "chain-no-review", lambda run_dir, repo, prompt: seen.extend([run_dir, repo]))
+    for p in seen:
+        assert "uc1" not in str(p.relative_to(tmp_path)) and "chain" not in str(p.relative_to(tmp_path)), p
+    assert r["run_dir"].endswith("/uc1/chain-no-review-0") and (tmp_path / "work" / r["run_dir"] / "repo/src").is_dir()  # for people and `grade`
+
+
+def test_a_failed_run_can_still_be_found(fake_run, tmp_path):
+    def fail(*_):
+        raise harness.CodexFailed("no login")
+
+    with pytest.raises(SystemExit):
+        fake_run("s5", "base", fail)
+    assert len(list((tmp_path / "work").glob("runs/*/s5/base-0/prompt.txt"))) == 1
