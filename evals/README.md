@@ -79,13 +79,13 @@ uv sync   # once; also runs on its own at the start of a cloud session
 |---|---|
 | An unlisted arm scores more than 0.01 below its no-skill arm | Fails |
 | A listed arm's lift drops more than 0.01 below the recorded value | Fails |
-| An arm has results but no comparison: its no-skill arm has no results, or the headline metric is null in every run of either arm | Fails. A loss could hide there. Run the missing arm, or add a run that gets a score |
+| An arm has results but no comparison: its no-skill arm has no results, or the headline metric is null in any run of either arm (its grader crashed) | Fails. A loss could hide there. Run the missing arm, or fix the grader and regrade |
 | A listed loss is gone, or better than recorded by more than 0.01 | Passes with a `NOTE:`. Refresh the baseline, or a slide back to the old value will pass |
 | A listed entry has no results | Passes with a `NOTE:`. The entry excuses nothing in this set, and a partial `EVAL_RESULTS` set is normal. Remove the entry if the arm is gone |
 
 CI shows each `NOTE:` as a warning on the pull request.
 
-The gate checks lift only. It does not notice a gain that shrinks but stays at or above zero, both arms dropping together, null scores in an arm that has other scored runs, or results for a scenario or arm that `GATE` and `scenarios.py` do not list.
+The gate checks lift only. It does not notice a gain that shrinks but stays at or above zero, both arms dropping together, or results for a scenario or arm that `GATE` and `scenarios.py` do not list.
 
 Refresh the baseline only when you have looked at a loss and decided to accept it, or after a fix, so the old allowance goes away:
 

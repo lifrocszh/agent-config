@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -208,6 +209,7 @@ def one(sc, arm, rep, stamp, model, effort, timeout):
         metrics = grade_run(run_dir, sc)
     except Exception as e:  # a grader crash is a harness bug, record it loudly
         metrics = {"GRADER_ERROR": repr(e)}
+        traceback.print_exc()
     a = S.SCENARIOS[sc]["arms"][arm]
     rec = dict(scenario=sc, arm=arm, rep=rep, level=S.SCENARIOS[sc]["level"], env=a["env"], skills=a["skills"],
                skill_hashes={s: skill_hash(s) for s in a["skills"]}, model=model, effort=effort, stamp=stamp,
@@ -236,19 +238,22 @@ def cmd_run(a):
     spec = S.SCENARIOS[a.scenario]
     arms = a.arms.split(",") if a.arms else list(spec["arms"])
     jobs = [(a.scenario, arm, r) for arm in arms for r in range(a.reps)]
-    failed = []
+    failed, crashed = [], []
 
     def job(j):
         try:
-            one(*j, stamp, a.model, a.effort, a.timeout)
+            if "GRADER_ERROR" in one(*j, stamp, a.model, a.effort, a.timeout)["metrics"]:
+                crashed.append(j)
         except CodexFailed as e:
             failed.append(j)
             print(f"FAILED {j[0]}/{j[1]}#{j[2]}, no result saved: {e}", file=sys.stderr, flush=True)
 
     with ThreadPoolExecutor(a.jobs) as ex:
         list(ex.map(job, jobs))
-    if failed:
-        sys.exit(f"{len(failed)} of {len(jobs)} runs failed with no output tokens; no result saved for them")
+    said = [f"{len(failed)} of {len(jobs)} runs failed with no output tokens; no result saved for them"] * bool(failed)
+    said += [f"grader crashed in {len(crashed)} of {len(jobs)} runs; fix it, then regrade"] * bool(crashed)
+    if said:
+        sys.exit("\n".join(said))
 
 
 def cmd_grade(a):
@@ -389,7 +394,9 @@ def report_table(sc, model, rs):
             if not ar:
                 continue
             row = [fmt([r["metrics"].get(c) for r in ar]) if c in HEAD[sc] else fmt([r["process"].get(c) for r in ar]) for c in cols]
-            print(f"| {arm} | {len(ar)} | " + " | ".join(row) + " |")
+            key = GATE[sc][0] if sc in GATE else None
+            lost = f" ({unscored(ar, key)} without {key})" if key and unscored(ar, key) else ""
+            print(f"| {arm} | {len(ar)}{lost} | " + " | ".join(row) + " |")
 
 
 # headline metric per scenario, with the direction that counts as better
@@ -404,6 +411,10 @@ BASE_ARM = {"s1": "prose-base", "s2": "base", "s3": "base", "s4": "base", "s5": 
 def mean(rs, key, where="metrics"):
     v = [float(r[where].get(key)) for r in rs if r[where].get(key) is not None]
     return sum(v) / len(v) if v else None
+
+
+def unscored(rs, key):
+    return sum(r["metrics"].get(key) is None for r in rs)
 
 
 def cell(v, spec):
@@ -438,7 +449,7 @@ def cmd_summary(a):
     """Lift of every treatment arm over its baseline on the headline metric, with the cost of getting it.
 
     --gate exits 1 on any loss not already recorded in gate-baseline.json, or worse than recorded there, and on any
-    treatment arm with results that cannot be compared (no base arm results, or no headline value on either side).
+    treatment arm with results that cannot be compared (no base arm results, or a run without a headline value on either side).
     """
     recs = [json.loads(f.read_text()) for f in sorted(RESULTS.glob("*/*/*.json"))]
     if not recs:
@@ -461,6 +472,9 @@ def cmd_summary(a):
                 if lift is None:
                     blind[name] = (f"no results for its base arm {base_arm}" if not b else
                                    f"{key} is null in every run of " + " and ".join(x for x, m in ((base_arm, mb), (arm, ma)) if m is None))
+                elif unscored(b, key) or unscored(ar, key):  # the mean skips them, so a loss could hide there
+                    blind[name] = " and ".join(f"{unscored(rs_, key)} of {len(rs_)} runs of {x} have no {key} (grader crash?)"
+                                               for x, rs_ in ((base_arm, b), (arm, ar)) if unscored(rs_, key))
                 else:
                     lifts[name] = lift
                     if lift < -0.01:

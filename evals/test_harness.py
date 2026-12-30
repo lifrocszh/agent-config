@@ -1,0 +1,77 @@
+"""Tests of harness.py itself: the gate, the report, the process metrics and how a run is set up.
+
+  cd evals && .venv/bin/python -m pytest -q test_harness.py
+
+Results here are made up and live in a temp dir. Runs use a stub in place of the codex CLI, like test_simulated.py.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import harness
+from test_simulated import start
+
+SCORED = {"type": "turn.completed", "usage": {"input_tokens": 1, "output_tokens": 1}}
+
+
+def rec(arm, n, recall, stamp="20270101-000000-1", **more):
+    """n made-up results of one arm of s3. `recall` None means the grader crashed."""
+    m = {"GRADER_ERROR": "KeyError('x')"} if recall is None else {"recall": recall}
+    return [dict(dict(scenario="s3", arm=arm, rep=i, skills=[], skill_hashes={}, model="m", effort="xhigh", stamp=stamp,
+                      process={"wall_s": 10, "tokens_out": 100}, metrics=m), **more) for i in range(n)]
+
+
+def cli(tmp_path, recs, *cmd):
+    for i, r in enumerate(recs):
+        p = tmp_path / "results" / r["scenario"] / r["arm"] / f"{r['stamp']}-{i}.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(r))
+    r = subprocess.run([sys.executable, harness.__file__, *cmd], capture_output=True, text=True,
+                       env=dict(os.environ, EVAL_RESULTS=str(tmp_path / "results"), EVAL_WORK=str(tmp_path / "work")))
+    return r.returncode, r.stdout + r.stderr
+
+
+def gate(tmp_path, *groups):
+    return cli(tmp_path, sum(groups, []), "summary", "--gate")
+
+
+# ---------------- runs without a score ----------------
+def test_a_crashed_grader_does_not_vanish_from_the_average(tmp_path):
+    code, out = gate(tmp_path, rec("base", 3, 1.0), rec("skill", 1, 1.0), rec("skill", 2, None))
+    assert code == 1 and "s3/skill/m: not comparable" in out and "2 of 3 runs of skill" in out, out
+    assert "3 (2 without recall)" in cli(tmp_path, [], "report", "s3")[1]
+
+
+@pytest.fixture
+def fake_run(tmp_path, monkeypatch):
+    """`cmd_run` in this process, with `agent(run_dir, repo, prompt)` in place of codex and no oracles. Returns the results."""
+    monkeypatch.setattr(harness, "WORK", tmp_path / "work")
+    monkeypatch.setattr(harness, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(harness, "validate_scenarios", lambda scenarios: True)
+    monkeypatch.setattr(harness, "need_executor", lambda model: None)
+
+    def go(scenario, arms=None, agent=lambda *a: None, reps=1, jobs=1):
+        def execute(run_dir, repo, prompt, *_):
+            agent(run_dir, repo, prompt)
+            return 1.0
+
+        monkeypatch.setattr(harness, "execute", execute)
+        harness.cmd_run(argparse.Namespace(scenario=scenario, arms=arms, reps=reps, jobs=jobs, model="stub", effort="none", timeout=9))
+        return [json.loads(p.read_text()) for p in (tmp_path / "results").glob("*/*/*.json")]
+    return go
+
+
+def test_run_says_so_when_a_grader_crashes(fake_run, monkeypatch, capsys):
+    def crash(repo, report):
+        raise KeyError("boom")
+
+    monkeypatch.setitem(harness.graders.GRADERS, "s5", crash)
+    with pytest.raises(SystemExit) as e:
+        fake_run("s5", "base")
+    assert "grader crashed in 1 of 1" in str(e.value.code)
+    assert "in crash" in capsys.readouterr().err  # where, not only what
