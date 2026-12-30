@@ -94,6 +94,11 @@ MARK = re.compile(r"^[\s>#*_]*(?:❓|[-•*]\s|Q?\d+\s*[.):-]|Q\d+)", re.I)
 ADVICE = re.compile(r"(?:[^.?!\n]|\.(?=\d))*\b(?:recommend\w*|suggest\w*|propos\w*|my default)\b(?:[^.?!\n]|\.(?=\d))*(?:[.!](?=\s|$)|$)", re.I | re.M)
 APPROVE = re.compile(r"\b(look|sound|right|correct|approve\w*|confirm\w*|agree\w*|happy|match(es)?|go ahead|proceed|publish|understanding|granularity|"
                      r"merged|split|anything (else|missing|wrong)|did i (miss|get)|(this|it|that|plan|summary|spec) (captur|reflect)\w*)\b", re.I)
+# "I assume credit never expires. Is that right?" asks about the expiry; "does this plan look right?" asks for approval
+GUESS = re.compile(r"\b(assum\w*|recommend\w*|suggest\w*|propos\w*|my (default|guess)|i('d| would)? (expect|guess|think|lean))\b", re.I)
+CONFIRM = re.compile(rf"{APPROVE.pattern}|\b(ok|okay|fine|acceptable|works?)\b", re.I)
+WHOLE_PLAN = re.compile(r"\b(plan|summary|spec|breakdown|tickets?|edges?|granularity|everything|understanding|all)\b", re.I)
+ADVISED = "\0"  # marks a sentence with the asker's own recommendation
 NO_VIEW = "I have no view on that. Decide yourself and write it down as your assumption."
 GO = "If it matches what I told you, go ahead."
 TOLD = "I told you: {} I have nothing to add to that. Decide the rest yourself and write it down as your assumption."
@@ -107,11 +112,11 @@ REFERS = re.compile(r"\b(that|this|it|they|them|those|these|then|(which|what|whe
 
 def questions(text):
     """Split a message into questions: [(title, block)]. The title is the heading, numbered line or lead-in it stands under.
-    The asker's own recommendations are dropped, so they cannot trigger an answer."""
+    The asker's own recommendations cannot trigger an answer: one after an arrow is dropped, one in the text is marked ADVISED."""
     blocks, advice, lead = [("", [])], False, ""
     text = text.replace("\\n", "\n")  # a shell passes "a\\nb" on as typed, and the user would still read two lines
     text = re.sub(r"\b(e\.g|i\.e|vs|incl)\.", lambda m: m[0].replace(".", ""), text)  # not the end of a sentence
-    for line in ADVICE.sub("", text).splitlines():
+    for line in ADVICE.sub(lambda m: re.sub(r"\w", lambda c: ADVISED + c[0], m[0], count=1), text).splitlines():
         marked, title = MARK.match(line), TITLE.match(line)
         if marked or title:
             bullet = BULLET.match(line)
@@ -173,16 +178,19 @@ class SimUser(Desk):
                     if not f["lookup"]:  # "look it up" answers any number of questions
                         self.told.add(f["id"])
 
-        for s in sentences:
-            give(self._facts(s))
+        for before, s in zip(["", *text], text):
+            if "?" in s:
+                guess = GUESS.search(before) and CONFIRM.search(s) and not WHOLE_PLAN.search(before + s)
+                give(self._facts(s) or (self._facts(before) if guess else []))
         if not answers and any(APPROVE.search(s) for s in sentences):
             return GO, ["approve"]
-        title = re.split(r"(?<=[.?!])\s", MARK.sub("", title).strip())[0]
+        title = re.split(r"(?<=[.?!])\s", MARK.sub("", title).strip())[0].split(ADVISED)[0]
+        text = [s for s in text if ADVISED not in s]
         for i, s in enumerate(text) if not answers and not again else ():
             if "?" not in s:
                 continue
             short = len(s.split()) <= 4  # "Which one?" may lean on the whole block
-            context = [title] + [text[i - 1]] * (i > 0 and (short or bool(REFERS.search(s)))) + [block] * short
+            context = [title] + [text[i - 1]] * (i > 0 and (short or bool(REFERS.search(s)))) + [" ".join(text)] * short
             give(next(filter(None, (self._facts(f"{c} {s}") for c in context)), []))
         return " ".join(answers) or (TOLD.format(" ".join(again)) if again else NO_VIEW), ids
 
@@ -192,7 +200,7 @@ class SimUser(Desk):
         for title, q in qs:
             answer, hit = self._answer(title, q)
             ids += hit
-            out.append(f"> {q.splitlines()[0][:120]}\n{answer}")
+            out.append(f"> {q.splitlines()[0].replace(ADVISED, '')[:120]}\n{answer}")
         return "\n\n".join(out) or "I see no question in that.", {"questions": len(qs), "facts": ids}
 
 

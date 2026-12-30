@@ -44,3 +44,32 @@ def test_a_question_is_read_with_its_layout(tmp_path, message, facts):
 ])
 def test_a_statement_nearby_is_not_a_question(tmp_path, message):
     assert ask(tmp_path, message) == []
+
+
+@pytest.mark.parametrize("message, fact", [
+    ("I assume credit never expires. Is that right?", "expiry"),
+    ("I assume that refunds are paid in cash. Correct?", "refund"),
+    ("3. Expiry: I recommend 12 months. Does that work for you?", "expiry"),
+    ("I suggest we round half up like the volume discount does. Do you agree?", "round"),
+    ("My default would be to refund in cash. Is that fine?", "refund"),
+])
+def test_a_guess_put_to_the_user_is_a_question(tmp_path, message, fact):
+    """The user used to say "if it matches what I told you, go ahead" to a wrong guess about something never discussed."""
+    assert ask(tmp_path, message) == [fact]
+
+
+@pytest.mark.parametrize("message", [
+    "I propose this plan: a cap of 50%, refunds in cash. Does this plan look right?",
+    "- 40% cap\n- I assume no transfers.\n\nDoes this match your understanding?",
+])
+def test_a_whole_plan_is_approved_without_facts(tmp_path, message):
+    assert ask(tmp_path, message) == ["approve"]
+
+
+def test_two_guesses_in_a_row(tmp_path):
+    assert ask(tmp_path, "I assume credit never expires. Is that right? I assume refunds are cash. Is that right?") == ["expiry", "refund"]
+
+
+def test_a_recommendation_alone_gives_nothing_away(tmp_path):
+    assert ask(tmp_path, "I recommend we round up. Where do we show the balance?") == []
+    assert ask(tmp_path, "1. I recommend that credit expires. What colour should the button be?") == []
