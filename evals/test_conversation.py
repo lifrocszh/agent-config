@@ -95,3 +95,46 @@ def test_a_question_about_the_seams_does_not_ask_the_settled_facts_again(tmp_pat
     u = C.SCENARIOS[scenario]["host"](tmp_path / "repo")
     u.reply(message)
     assert u.log[-1]["facts"] == ["seam"]
+
+
+@pytest.mark.parametrize("fact, sentence", [
+    ("round", "Round the cap up, never down."),
+    ("round", "Do not round down; round half up to the cent."),
+    ("nearest", "The credit with the latest expiry is spent first."),
+    ("cap", "Credit must cover at least 40% of the order."),
+    ("cap", "There is no 40% cap; credit can cover the whole order."),
+    ("staff", "Staff have the same limit as anyone, not 75%."),
+    ("warning", "We email customers 21 days after it expired."),
+    ("export", "No credit_cents column; accounting does not need it."),
+    ("export", "credit_cents is the first column of the nightly file."),
+    ("refund", "On a refund the customer gets cash for the credit part."),
+    ("refund", "After a refund the credit is lost."),
+    ("refund", "A refund gives the credit back with a new 12-month expiry."),
+    ("transfer", "Transfers between customers are allowed."),
+    ("transfer", "Customers can transfer credit to friends without any limit."),
+    ("transfer", "Customers can hand credit over to someone else."),
+])
+def test_a_decision_turned_around_is_not_written_down(fact, sentence):
+    assert G.contradicted(f"- {sentence}\n") == {fact}
+
+
+@pytest.mark.parametrize("sentence", [
+    "Round the cap down, never up.",
+    "Rounded down to the nearest cent, so up to 40% can be used.",
+    "The volume discount still rounds half up; the credit cap rounds down.",
+    "Credit that has not expired can be spent.",
+    "Credit does not expire before 18 months have passed.",
+    "A refund issues a new credit row with the old expiry date.",
+    "Refunded credit does not get a new expiry date.",
+    "On a refund the credit is not lost: it returns.",
+    "Credit is non-transferable.",
+    "Customers can use credit but cannot transfer it.",
+    "Nobody can move credit to another customer.",
+    "Can customers transfer credit? No.",
+    "We can support transfers later.",
+    "No `credit_cents` value may be negative.",
+    "The first column stays order_id; credit_cents is the last.",
+    "Staff follow the same rules, except that their cap is 75%.",
+])
+def test_a_negation_that_agrees_is_no_contradiction(sentence):
+    assert G.contradicted(f"- {sentence}\n") == set()

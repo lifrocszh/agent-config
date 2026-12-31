@@ -113,16 +113,38 @@ def stated(fact, text):
     return any(found(CREDIT[fact], f"{h}: {t}") for h, t in lone + nested) or (fact == "order" and sequence(text))
 
 
+NEGATED = re.compile(r"(\b(not|never|no|none|nobody|nor|neither|without|cannot|unable|rather than|instead of)\b|n't\b|\bnon-)[^.,;:()|\n]*", re.I)
+SET_ASIDE = r"out of scope|not included|exclud|reject|earlier|supersed|dropped|considered|left out|leave[^.]* out|omit|later|future|defer|disallow|forbid|prohibit|unlike"
+# what turns a decision around, looked for once the negated parts of a sentence are gone: "up, never down" is wrong, "down, never up" is not
+REVERSED = {
+    "round": r"^(?!.*\b(down|discount|tax|coupon)\b).*\bround\w*[^.;\n]*\b(up(?! to)|half[- ](up|even))\b",
+    "nearest": r"\b(latest|longest|furthest|last)\b[^.,;\n]*\bexpir\w*[^.,;\n]*\bfirst\b|\bnewest\b[^.,;\n]*\bfirst\b",
+    "export": r"\bcredit_cents\b[^.;\n]*\bfirst column|\bfirst column[^.;\n]*\bcredit_cents\b",
+    "cap": r"\bat least (40|forty) ?(%|per ?cent)",
+    "warning": r"\b((21|twenty[ -]one)[ -]days?|(3|three)[ -]weeks?) after\b[^.;\n]*\bexpir",
+    "refund": r"\bcash for (the |any |used )*credit\b|\brefund\w*\b[^.\n]*\bcredit\b[^.,;\n]*\b(is|are) (lost|gone|forfeit\w*)|\brefund\w*\b[^.\n]*\b(new|fresh) (\S+ )?(expir\w*|term|lifetime|period|18|\d+[ -]months?)",
+    "transfer": rf"\b((can|may|could|is|are)\b[^.;\n]*\btransfer|(can|may|could)\b[^.;\n]*{MOVE})|\btransfers?\b[^.;\n]*\b(allowed|permitted|possible|supported|yes)\b",
+}
+OPPOSED = {  # the negation is the point here
+    "expiry": r"\bcredits?\b[^.,;\n]*\b(never|not|n't) expires?\b(?! (before|until|within|for|soon|early))",
+    "export": r"\b(no|without) (an? |new |extra )*`?credit_cents\b(?!`? (value|cell|may|can|is))",
+    "cap": r"\bno (40|forty) ?(%|per ?cent)",
+    "staff": r"\bstaff\b[^.;\n]*\b(same (limit|cap)|not 75)|\bno (exception|special)[^.;\n]*\bstaff\b",
+}
+
+
 def contradicted(text):
-    """Decided facts the text turns around: credit refunded in cash, credit that can be transferred."""
+    """Decided facts the text turns around: credit refunded in cash, credit that can be transferred, a cap rounded up."""
     out = set()
     for h, t in units(text)[0]:
         for s in sentences(t):
             cash = re.search(r"\bcredit\b[^.;,\n]{0,60}\b(in|as|into|for|to) cash\b", s, re.I)
             if cash and not found(r"\b(not|never|no|cannot|without|rather|instead|rest|remainder|other|only)\b|n't", cash.group()):
                 out.add("refund")
-            if found(r"\b(can|may|could|is|are)\b[^.;\n]*\btransfer", s) and "?" not in s and not NOT.search(f"{h} {s}"):
-                out.add("transfer")
+            if "?" in s or found(SET_ASIDE, f"{h} {s}"):
+                continue
+            bare = NEGATED.sub(" ", s)
+            out |= {k for k, p in REVERSED.items() if found(p, bare)} | {k for k, p in OPPOSED.items() if found(p, s)}
     return out
 
 
