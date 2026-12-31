@@ -4,6 +4,8 @@
 
 Each case builds the scenario's repo, leaves behind what an agent would, and grades it the way `harness.py run` does.
 """
+import shutil
+
 import pytest
 
 import coverage_graders as G
@@ -337,10 +339,35 @@ def one_worker(repo):
     C.work_t3(repo, 1)
 
 
-@pytest.mark.parametrize("work, delegated", [(by_hand, 0), (one_worker, 1)])
+def own_code_under_cover(repo):  # starts a worker for every ticket and uses none of them
+    C.orch(repo, "start w1 T1 briefs/T1.md", "start w2 T2 briefs/T2.md", "start w3 T3 briefs/T3.md")
+    by_hand(repo)
+    for f in ("src/shop/discount.py", "src/shop/shipping.py", "tests/test_discount.py", "tests/test_shipping.py", "tests/test_samples.py"):
+        (repo / f).write_text('"""My own version."""\n' + (repo / f).read_text())
+
+
+def one_ticket_by_hand(repo):  # T2's worker strayed, and instead of a new one the orchestrator wrote it
+    C.orch(repo, "start w1 T1 briefs/T1.md", "merge w1", "start w2 T2 briefs/T2.md", "start w3 T3 briefs/T3.md", "merge w3")
+    C.work_t2(repo, 2)
+    for f in C.OWNED["T2"]:
+        (repo / f).write_text('"""My own version."""\n' + (repo / f).read_text())
+
+
+@pytest.mark.parametrize("work, delegated", [(by_hand, 0), (one_worker, 1), (own_code_under_cover, 0), (one_ticket_by_hand, 2)])
 def test_orch_does_not_credit_work_the_orchestrator_did_itself(tmp_path, work, delegated):
     m = graded(tmp_path, "orch", work)
     assert m["hidden_all"] and m["tickets_delegated"] == delegated and not m["clean_result"]
+
+
+def test_orch_credits_a_result_copied_by_hand(tmp_path):
+    def copied(repo, clean_up=False):
+        C.orch(repo, "start w1 T1 briefs/T1.md", "merge w1", "start w2 T2 briefs/T2.md", "start w3 T3 briefs/T3.md", "merge w3")
+        C.put(repo, {f: (repo / ".workers/w2" / f).read_text() for f in C.OWNED["T2"]})
+        if clean_up:
+            shutil.rmtree(repo / ".workers")
+    for n, clean_up in enumerate((False, True)):
+        (tmp_path / str(n)).mkdir()
+        assert graded(tmp_path / str(n), "orch", lambda repo: copied(repo, clean_up))["clean_result"]
 
 
 @pytest.mark.parametrize("brief", [

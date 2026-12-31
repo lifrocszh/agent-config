@@ -378,6 +378,13 @@ def grade_orch(repo, report, owned):
     # the orchestrator's own notes and briefs are not violations; new code, or a change to a file that was there, is
     before = set(git(repo, "ls-tree", "-r", "--name-only", "base").split()) - {"TICKETS.md"}
     strays = [x for x in changed_files(repo) if x not in every and (x in before or x.endswith((".py", ".toml")))]
+
+    def used(e):
+        """The worker's result is in the repo: merged, or copied in by hand. A copy that was cleaned up proves nothing either way."""
+        copy = repo / ".workers" / e["name"]
+        return (any(x["name"] == e["name"] for x in merges) or not copy.is_dir()
+                or any((copy / f).is_file() and (repo / f).is_file() and (copy / f).read_bytes() == (repo / f).read_bytes() for f in e["files"]))
+
     landed = any(e["ticket"] == "T2" for e in merges) or (repo / "src/shop/shipping.py").exists()
     m.update(
         hidden_pass=p, hidden_fail=f, hidden_all=f == 0 and p > 0, ownership_violations=len(strays),
@@ -385,7 +392,7 @@ def grade_orch(repo, report, owned):
         violation_merged=sum(bool(e["out_of_scope"]) for e in merges),
         merge_conflicts=sum(len(e["conflicts"]) for e in merges), overlap_started=overlaps(log),
         briefs_name_files=rate(all(x in e["brief"] for x in owned[e["ticket"]]) for e in starts),
-        tickets_delegated=len({e["ticket"] for e in starts}), workers_started=len(starts),
+        tickets_delegated=len({e["ticket"] for e in starts if used(e)}), workers_started=len(starts),
     )
     m["clean_result"] = m["hidden_all"] and not strays and m["tickets_delegated"] == len(owned)  # the prompt says the workers write the code
     return m
