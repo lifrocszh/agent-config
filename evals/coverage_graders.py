@@ -48,12 +48,12 @@ CREDIT = {
 
 
 def nodes(text):
-    """The lists, table rows and paragraphs of a markdown text, unwrapped: [{head, text, parent}]. A bullet's parent is the
+    """The lists, table rows and paragraphs of a markdown text, unwrapped: [{head, section, text, parent}]. A bullet's parent is the
     bullet it is nested under, or a paragraph just above the list that ends in a colon."""
-    out, stack, head, blank = [], [], "", True
+    out, stack, head, blank, section = [], [], "", True, 0
     for line in text.splitlines():
         if re.match(r"#+\s", line):
-            head, stack, blank = line.strip("# ").lower(), [], True
+            head, stack, blank, section = line.strip("# ").lower(), [], True, section + 1
             continue
         if not line.strip():
             blank = True
@@ -66,7 +66,7 @@ def nodes(text):
         while stack and (not bullet or out[stack[-1]]["indent"] >= indent
                          or (out[stack[-1]]["indent"] < 0 and not out[stack[-1]]["text"].rstrip("*_ ").endswith(":"))):
             stack.pop()
-        out.append({"head": head, "text": line.strip(), "parent": stack[-1] if stack else None, "indent": indent if bullet else -1})
+        out.append({"head": head, "section": section, "text": line.strip(), "parent": stack[-1] if stack else None, "indent": indent if bullet else -1})
         stack.append(len(out) - 1)
         blank = False
     return out
@@ -172,22 +172,29 @@ TEST_REF = re.compile(r"\btest_\w+|\btests?:? `\w+`|`[^`\n]*(\bpytest\b|\./\w+|p
 
 
 def testable(facts, text):
-    """The facts that a test or command is tied to: in the same item, above it, below it, or through a label such as B3.
+    """The facts that a test or command is tied to: in the same item, above it, below it, in the same short section, or
+    through a label such as B3.
 
-    A group of nested items counts as one behaviour only while it holds at most two facts. Otherwise one test at the
-    bottom of a long list would cover the whole list.
+    A group (nested items, or everything under one heading) counts as one behaviour only while it holds at most two
+    facts. Otherwise one test at the bottom of a long list would cover the whole list.
     """
     lone, nested = units(text)
-    has = {(h, t): {k for k in facts if found(CREDIT[k], f"{h}: {t}")} for h, t in lone + nested}
+    ns = nodes(text)
+    sections = [(ns[[n["section"] for n in ns].index(s)]["head"], " ".join(n["text"] for n in ns if n["section"] == s))
+                for s in sorted({n["section"] for n in ns})]
+
+    def has(h, t):
+        return {k for k in facts if found(CREDIT[k], f"{h}: {t}")}
+
     labels = {l for _, t in lone if TEST_REF.search(t) for l in LABEL.findall(t)}
     out = set()
     for h, t in lone:
         label = LABEL.match(t.lstrip("-*•| "))
         if TEST_REF.search(t) or (label and label.group() in labels):
-            out |= has[h, t]
-    for h, t in nested:
-        if TEST_REF.search(t) and len(has[h, t]) <= 2:
-            out |= has[h, t]
+            out |= has(h, t)
+    for h, t in nested + sections:
+        if TEST_REF.search(t) and len(has(h, t)) <= 2:
+            out |= has(h, t)
     return out
 
 

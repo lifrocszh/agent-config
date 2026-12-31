@@ -189,7 +189,71 @@ B6. The nightly file ends with a `credit_cents` column.
 ONE_TEST = re.sub(r" → `test_\w+`", "", C.SPEC_GOLD).replace("6. The", "7. `test_store_credit` covers this\n6. The")
 GROUPED = re.sub(r"(?m)^\d\. (.*) → `test_\w+`", r"  - \1", C.SPEC_GOLD).replace("  - Credit covers", "- Store credit\n  - Credit covers", 1).replace(
     "\n## Out", "  - `test_store_credit`\n\n## Out")
+SECTIONS = """# Store credit
+## Cap
+Credit covers at most 40% of the order, rounded down to the cent.
+
+Test: `test_cap`
+
+## Order
+Credit is taken after the coupon and before tax.
+
+Test: `test_order`
+
+## Expiry
+Credit expires 18 months after it is given.
+
+Test: `test_expired`
+
+## Several credits
+The one closest to its expiry is spent first.
+
+Test: `test_nearest`
+
+## Refund
+On a refund the credit part comes back as credit with its old expiry date.
+
+Test: `test_refund`
+
+## Export
+The nightly file has a last column `credit_cents`.
+
+Test: `test_export`
+"""
+GIVEN_THEN = """# Store credit
+### Behaviour 1: cap
+- Given an order of 10.05 and ample credit
+- When it is priced
+- Then 4.02 is paid by credit (40%, rounded down)
+- Verified by `test_cap`
+
+### Behaviour 2: order
+- Given a coupon and credit
+- Then credit comes off after the coupon and before tax
+- Verified by `test_order`
+
+### Behaviour 3: expiry
+- Given credit of 18 months and a day
+- Then it is not spent
+- Verified by `test_expired`
+
+### Behaviour 4: several
+- Given two credits
+- Then the one with the nearest expiry goes first
+- Verified by `test_nearest`
+
+### Behaviour 5: refund
+- Given an order paid with credit
+- Then a refund returns the credit part as credit with the old expiry
+- Verified by `test_refund`
+
+### Behaviour 6: export
+- Then the nightly file ends with `credit_cents`
+- Verified by `test_export`
+"""
 SPEC = {
+    "good-section-each": (spec(SECTIONS), tested),
+    "good-given-then": (spec(GIVEN_THEN), tested),
     "good-nested-test": (spec(NESTED), tested),
     "good-test-beside-behaviour": (spec(TITLED), tested),
     "good-tests-by-label": (spec(LABELLED), tested),
