@@ -298,3 +298,19 @@ def test_a_committed_rename_counts_as_both_files(repo):
     (r / "src/shop/tax.py").rename(r / "tests/tax.py")
     S._commit(r)
     assert g.changed_files(r) == ["src/shop/tax.py", "tests/tax.py"]
+
+
+# ---------- commands the grader runs ----------
+def test_a_command_that_reads_stdin_does_not_wait_for_it():
+    code = "import graders as g; print(g.sh(['cat'], '.', timeout=5)[0])"
+    p = subprocess.Popen([g.PY, "-c", code], cwd=g.HERE, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)  # stdin stays open
+    assert p.stdout.readline().strip() == "0"
+    p.stdin.close()
+    p.wait()
+
+
+def test_a_timeout_also_stops_the_children(tmp_path):
+    rc, _ = g.sh(["bash", "-c", "(sleep 2; touch late) & wait"], tmp_path, timeout=0.5)
+    assert rc == 124
+    time.sleep(2.5)
+    assert not (tmp_path / "late").exists()

@@ -3,10 +3,12 @@
 Common metrics apply to every coding run; scenario graders add ground-truth checks.
 """
 import ast
+import contextlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -21,11 +23,19 @@ MONEY_PAT = re.compile(r"\bfloat\b|\b\d+\.\d+\b|(?<!/)/(?!/)|\bround\(")
 
 def sh(cmd, cwd, timeout=120, env=None):
     e = fixtures.clean_env(**(env or {}))
-    try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout, env=e)
-        return r.returncode, r.stdout + r.stderr
-    except subprocess.TimeoutExpired:
-        return 124, "timeout"
+    # Its own process group, so that a timeout also stops what the command started. Left alone, a hung test would go on using
+    # the CPU while later runs are timed.
+    with subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                          errors="replace", env=e, start_new_session=True) as p:
+        try:
+            out, err = p.communicate(timeout=timeout)
+            return p.returncode, out + err
+        except BaseException as x:
+            with contextlib.suppress(OSError):  # the group may be gone already
+                os.killpg(p.pid, signal.SIGKILL)
+            if isinstance(x, subprocess.TimeoutExpired):
+                return 124, "timeout"
+            raise
 
 
 def read(path):
