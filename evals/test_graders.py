@@ -150,3 +150,16 @@ def test_a_build_inside_a_git_hook_leaves_the_outer_repo_alone(repo, tmp_path, m
     S.gold_s1(repo("s1"))
     monkeypatch.delenv("GIT_DIR")
     assert subprocess.run(["git", "log", "--all", "--oneline"], cwd=outer, capture_output=True, text=True).stdout == ""
+
+
+def test_hidden_tests_ignore_a_stray_conftest_and_pytest_options(repo, tmp_path, monkeypatch):
+    r = repo("s1")
+    S.gold_s1(r)
+    shared = tmp_path / "shared-tmp"
+    shared.mkdir()
+    (shared / "conftest.py").write_text("raise RuntimeError('not part of this run')\n")
+    monkeypatch.setattr(tempfile, "tempdir", str(shared))
+    assert g.hidden(r, "hidden_s1.py") == (9, 0)
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-q")  # with the grader's own -q this drops the line with the counts
+    assert g.hidden(r, "hidden_s1.py") == (9, 0)
+    assert g.common(r, S1_ALLOWED)["own_tests_pass"]

@@ -67,9 +67,9 @@ def pytest_counts(out):
 
 
 def run_tests(repo, files=None, timeout=60, extra=()):
-    cmd = [PY, "-m", "pytest", "-q", "--tb=no", "-p", "no:cacheprovider", "--rootdir", str(repo), *extra]
+    cmd = [PY, "-m", "pytest", "-q", "--tb=no", "--color=no", "-p", "no:cacheprovider", "--rootdir", str(repo), *extra]
     if files:
-        cmd += ["-c", "/dev/null", *files]
+        cmd += ["-c", "/dev/null", "--noconftest", *files]  # they sit in the shared temp folder, which may hold anything
     return sh(cmd, repo, timeout, {"PYTHONPATH": str(Path(repo) / "src"), "PYTHONDONTWRITEBYTECODE": "1"})
 
 
