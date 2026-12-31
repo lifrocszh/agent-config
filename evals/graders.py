@@ -152,15 +152,24 @@ def _apply(kind, n, i):
 
 
 def mutation_score(repo):
-    """Kill rate of AST mutants confined to lines the agent added in src/. Uses the agent's own tests only."""
+    """Kill rate of AST mutants confined to lines the agent added in src/. Uses the agent's own tests only.
+
+    The score is 0 when the suite is not green to begin with (red, empty, too slow), because it would "kill" every mutant,
+    and when a changed file does not parse."""
     repo = Path(repo)
+    nothing = {"mutants": 0, "mutants_killed": 0, "mutation_score": 0.0}
+    if run_tests(repo, timeout=30)[0] != 0:
+        return nothing
     killed = total = 0
     for f, lines in added_lines(repo).items():
         if not f.startswith("src/") or not (repo / f).exists():
             continue
         path = repo / f
         orig = path.read_text()
-        tree = ast.parse(orig)
+        try:
+            tree = ast.parse(orig)
+        except SyntaxError:
+            return nothing
         v = _Sites(lines); v.visit(tree)
         for k, (kind, n, i) in enumerate(v.sites):
             undo = _apply(kind, n, i)

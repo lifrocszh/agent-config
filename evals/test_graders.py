@@ -66,3 +66,28 @@ def test_a_good_check_scores_the_same_in_bold(repo):
     r = repo("s4")
     S.gold_s4(r)
     assert g.grade_s4(r, "**CHECK_CMD:** `./check`\n")["detect_rate"] == 1.0
+
+
+# ---------- mutation score ----------
+@pytest.mark.parametrize("suite", ["red", "none", "slow"])
+def test_a_suite_that_is_not_green_kills_no_mutant(repo, monkeypatch, suite):
+    r = repo("s1")
+    S.gold_s1(r)
+    if suite == "red":
+        (r / "tests/test_red.py").write_text("def test_x():\n    assert False\n")
+    elif suite == "none":
+        for p in (r / "tests").glob("*.py"):
+            p.unlink()
+    else:
+        (r / "tests/test_slow.py").write_text("import time\n\n\ndef test_x():\n    time.sleep(5)\n")
+        real = g.run_tests
+        monkeypatch.setattr(g, "run_tests", lambda repo, files=None, timeout=60: real(repo, files, min(timeout, 2)))
+    assert g.mutation_score(r)["mutation_score"] == 0.0
+
+
+@pytest.mark.parametrize("path", ["src/shop/pricing.py", "src/shop/unused.py"])
+def test_code_that_does_not_parse_is_a_failed_run_and_not_a_lost_one(repo, path):
+    r = repo("s1")
+    (r / path).write_text("def broken(:\n")
+    m = g.grade_s1(r, "")  # an exception here loses every metric, so the run would drop out of the mean
+    assert m["hidden_all"] is False and m["mutation_score"] == 0.0
