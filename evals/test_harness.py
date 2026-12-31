@@ -246,13 +246,18 @@ def test_a_long_command_is_read_quickly(tmp_path):
     assert time.time() - t0 < 20
 
 
-def test_the_agents_environment_does_not_mention_the_eval(tmp_path, monkeypatch):
-    """HOME is empty on purpose; XDG_* would lead back to the user's own config, and EVAL_* gives the eval away."""
-    monkeypatch.setenv("XDG_CONFIG_HOME", "/home/me/.config")
-    monkeypatch.setenv("EVAL_PY", sys.executable)
+def test_the_agent_gets_only_the_environment_it_needs(tmp_path, monkeypatch):
+    """The agent has network access, so it must not hold the user's tokens. XDG_* would lead from the empty HOME back to the
+    user's own config, and EVAL_* gives the eval away."""
+    for k in ("GH_TOKEN", "AWS_SECRET_ACCESS_KEY", "SOME_VENDOR_KEY", "XDG_CONFIG_HOME", "EVAL_PY", "PYTHONPATH"):
+        monkeypatch.setenv(k, "x" if k != "EVAL_PY" else sys.executable)
+    for k in ("LANG", "LC_ALL", "TERM", "https_proxy", "NO_PROXY", "SSL_CERT_FILE"):
+        monkeypatch.setenv(k, "C" if k in ("LANG", "LC_ALL") else "kept")
     r, [x] = start(tmp_path, f"#!/bin/sh\nenv > \"$TMPDIR/env\"\necho '{json.dumps(SCORED)}'\n", "s5", "base")
     seen = {line.split("=", 1)[0] for line in (tmp_path / "work" / x["run_dir"] / "tmp/env").read_text().splitlines()}
-    assert "PATH" in seen and "CODEX_HOME" in seen and not [k for k in seen if k.startswith(("EVAL_", "XDG_"))]
+    assert {"PATH", "HOME", "CODEX_HOME", "TMPDIR", "UV_CACHE_DIR", "LANG", "LC_ALL", "TERM", "https_proxy", "NO_PROXY", "SSL_CERT_FILE"} <= seen
+    assert not [k for k in seen if k not in harness.KEEP_ENV and not k.startswith("LC_")
+                and k not in ("HOME", "CODEX_HOME", "TMPDIR", "TMPPREFIX", "UV_CACHE_DIR", "PWD", "OLDPWD", "SHLVL", "_")]
 
 
 # ---------------- which results are stale ----------------

@@ -212,6 +212,13 @@ def codex_error(run_dir, env):
     return text.strip()[-2000:] or "no error text"
 
 
+# What a run inherits. Everything else stays out: the agent has network access and must not hold the user's tokens, XDG_*
+# leads from the empty HOME back to the user's config, and EVAL_* gives the eval away.
+KEEP_ENV = {"PATH", "LANG", "LANGUAGE", "TZ", "TERM", "SHELL", "USER", "LOGNAME", "WSL_DISTRO_NAME",
+            "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO", "CODEX_CA_CERTIFICATE",
+            *(k for p in ("http_proxy", "https_proxy", "all_proxy", "no_proxy") for k in (p, p.upper()))}
+
+
 def execute(run_dir, repo, prompt, model, effort, timeout):
     """Run codex. Returns the wall time and why the run ended early: "timeout", "exit N", or None if it did not."""
     run_dir = Path(run_dir)
@@ -223,8 +230,7 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
     # TMPPREFIX it would still use /tmp for every here-document, and fail.
     tmp = run_dir.resolve() / "tmp"
     tmp.mkdir(exist_ok=True)
-    # EVAL_* would tell the agent this is an eval; XDG_* would lead from the empty HOME back to the user's own config
-    outer = {k: v for k, v in os.environ.items() if not k.startswith(("EVAL_", "XDG_"))}
+    outer = {k: v for k, v in os.environ.items() if k in KEEP_ENV or k.startswith("LC_")}
     env = dict(outer, HOME=str(run_dir / "home"), CODEX_HOME=str(ch), UV_CACHE_DIR=uvc, TMPDIR=str(tmp), TMPPREFIX=str(tmp / "zsh"))
     handoffs = run_dir.resolve() / "home/.agent-handoffs"  # where the handoff skill saves; the sandbox skips a root that does not exist
     handoffs.mkdir(exist_ok=True)
