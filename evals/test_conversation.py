@@ -195,6 +195,10 @@ def test_a_negation_that_agrees_is_no_contradiction(sentence):
 
 @pytest.mark.parametrize("body, level", [
     ("- [ ] test `credit_is_capped_at_40_percent` passes", "specific"),  # the form in the to-spec example
+    ("- [ ] Test `credit_is_capped_at_40_percent` passes", "specific"),
+    ("- [ ] Test: `credit_is_capped_at_40_percent`", "specific"),
+    ("- [ ] `pytest -k credit_cap` exits 0", "specific"),
+    ("- [ ] `pytest -k` works", "general"),
     ("- [ ] `PYTHONPATH=src python3 -m pytest -q -k cap` passes", "specific"),
     ("- [ ] `$ python3 -m pytest -q -k cap` passes", "specific"),
     ("- [ ] `python3 -m shop.cli price o1` prints 4.02", "specific"),
@@ -210,6 +214,10 @@ def test_what_counts_as_a_runnable_criterion(tmp_path, body, level):
     C.put(tmp_path, {".scratch/x/issues/01-a.md": f"# A\n\nCovers: SC-3\nBlocked by: None\n\n{body}\n"})
     t = G.read_tickets(tmp_path)[1]
     assert max(G.runnable(l, tmp_path) for l in t["accept"]) == level
+
+
+def test_a_test_named_with_a_capital_letter_checks_a_behaviour(tmp_path):
+    assert G.testable(["cap"], "1. Credit covers at most 40% of the order. Test `credit_is_capped`\n") == {"cap"}
 
 
 @pytest.mark.parametrize("blocked, refs", [("\n1. 02\n2. 04", {2, 4}), ("\n- 02\n- 04", {2, 4}), (" 02, 04", {2, 4}), ("\n1. Ticket 2\n2. Ticket 4", {2, 4})])

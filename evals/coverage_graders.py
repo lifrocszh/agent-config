@@ -183,7 +183,7 @@ def grade_grill(repo, report):
 
 # ---------------- spec ----------------
 LABEL = re.compile(r"\b[A-Z]{1,3}-?\d{1,2}\b")
-TEST_REF = re.compile(r"\btest_\w+|\btests?:? `\w+`|`[^`\n]*(\bpytest\b|\./\w+|python3? )[^`\n]*`")
+TEST_REF = re.compile(r"\btest_\w+|\b[Tt]ests?:? `\w+`|`[^`\n]*(\bpytest\b|\./\w+|python3? )[^`\n]*`")
 
 
 VALUE = re.compile(r"\b\d{4}-\d\d-\d\d\b|\b\d+[.,]\d\d\b|\b\d+ cents?\b")
@@ -266,12 +266,12 @@ TASTE = {(4, 2), (2, 4), (6, 4)}
 
 def runnable(line, repo):
     """'' | 'general' | 'specific'. A command counts only if its program exists; a script the repo lacks does not."""
-    best = "specific" if re.search(r"\btest_\w+|\btests?:? `\w+`", line) else ""
+    best = "specific" if re.search(r"\btest_\w+|\b[Tt]ests?:? `\w+`", line) else ""
     for span in re.findall(r"`([^`]+)`", line):
         span = re.sub(r"^\s*(\$ +)?(\w+=\S* +)*", "", span)  # a prompt sign, or PYTHONPATH=src in front
         word = (span.split() or [""])[0]
         if (word in RUNNERS and (" " in span or re.search(WHOLE_REPO, span))) or ("/" in word and (Path(repo) / word).is_file()):
-            narrow = (not re.search(WHOLE_REPO, span) and " " in span) or re.search(r"::|\s-k\s|\s-c\s|\w+/\w+|\btest_\w+", span.partition(" ")[2])
+            narrow = (not re.search(WHOLE_REPO, span) and " " in span) or re.search(r"::|(^|\s)-[kc]\s|\w+/\w+|\btest_\w+", span.partition(" ")[2])
             best = "specific" if narrow else (best or "general")
     return best
 
