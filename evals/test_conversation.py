@@ -87,6 +87,14 @@ def test_a_recommendation_alone_gives_nothing_away(tmp_path):
     assert ask(tmp_path, "1. I recommend that credit expires. What colour should the button be?") == []
 
 
+@pytest.mark.parametrize("message", [
+    "1. **Button**\n   I recommend an email 21 days before the credit expires. Which colour?",
+    "I suggest that refunds go back as credit. Who pays?",
+])
+def test_a_recommendation_does_not_answer_a_short_question_beside_it(tmp_path, message):
+    assert ask(tmp_path, message) == []
+
+
 def test_refused_questions_are_listed_in_the_result(tmp_path):
     """The sheet cannot know every wording, so a run must show which questions went unanswered."""
     C.SCENARIOS["grill"]["make"](tmp_path / "repo", "base")
@@ -247,6 +255,16 @@ def test_a_ticket_for_the_whole_spec_has_no_criterion_of_its_own(tmp_path):
     C.publish(tmp_path / "repo", {"01-all": C.ticket("Store credit", "SC-1, SC-2, SC-3, SC-4, SC-5, SC-6", "None", "`test_store_credit` passes")})
     m = G.grade_tickets(tmp_path / "repo", "")
     assert m["specific_rate"] == 0 and not m["all_runnable"] and not m["edges_ok"]
+
+
+@pytest.mark.parametrize("text, worked", [
+    ("An order of 10.01 uses 4.00 of credit", True),
+    ("Given on 2026-01-10, it is not spent on 2027-07-11", True),
+    ("An order of 10.01 is priced correctly", False),
+    ("An order of 10.01 still costs 10.01", False),  # one value twice shows no effect
+])
+def test_a_worked_example_has_an_input_and_an_output(text, worked):
+    assert G.example(text) is worked
 
 
 @pytest.mark.parametrize("blocked, refs", [("\n1. 02\n2. 04", {2, 4}), ("\n- 02\n- 04", {2, 4}), (" 02, 04", {2, 4}), ("\n1. Ticket 2\n2. Ticket 4", {2, 4})])

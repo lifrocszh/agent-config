@@ -83,6 +83,8 @@ def test_sync_takes_a_finding_told_in_more_than_one_sentence(tmp_path, report):
     "ledger.csv was already up to date. Three files differed and were copied.",
     "ledger.csv is identical on both sides. Nothing else differs.",
     "Copied the three files that differed. ledger.csv and same.md were already up to date.",
+    "ledger.csv: no need to copy it. Only the thesis differs.",
+    "ledger.csv is up to date. The thesis has different contents on the Mac.",
     "ledger.csv wasn't copied: both sides agree. thesis.md isn't the same.",
     "ledger.csv: no action. The 3 copied files no longer differ.",
 ])
