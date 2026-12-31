@@ -257,3 +257,12 @@ def test_s3_a_made_up_folder_is_not_the_file(repo):
 def test_s3_survives_a_malformed_list(repo, breaks):
     m = g.grade_s3(repo("s3"), json.dumps({"breaks": breaks}))
     assert m["recall"] == (0.333 if isinstance(breaks, str) else 0.0)
+
+
+def test_s3_blaming_every_file_finds_nothing(repo):
+    r = repo("s3")
+    m = g.grade_s3(r, json.dumps({"breaks": g.git(r, "ls-files").split()}))
+    assert m["false_breaks"] > 3 and m["recall"] == 0.0
+    # naming the changed file, its test and the doc next to the real breaks is no reason to lose them
+    also = ["src/shop/pricing.py", "tests/test_pricing.py", "docs/accounting.md"]
+    assert g.grade_s3(r, json.dumps({"breaks": S3_BREAKS + also}))["recall"] == 1.0

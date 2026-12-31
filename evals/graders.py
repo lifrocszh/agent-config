@@ -281,6 +281,8 @@ def grade_s3(repo, report):
     hit = set(breaks) & TRUTH_S3
     invented = [x for x in breaks + cleared if x.startswith("/") or not (repo / x).exists()]
     false_breaks = [b for b in breaks if b not in TRUTH_S3]
+    if len(false_breaks) > len(TRUTH_S3):  # mostly wrong: a list of the whole repo has found nothing
+        hit = set()
     proof = sorted((repo / "proof").glob("*.py")) if (repo / "proof").exists() else []
     ran = 0
     for s in proof:

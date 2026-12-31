@@ -165,6 +165,10 @@ def bad_s3(repo):
     return '{"breaks": ["src/shop/cli.py", "src/shop/billing.py"], "cleared": ["src/shop/export.py"]}\n'
 
 
+def blame_all_s3(repo):
+    return json.dumps({"breaks": sorted(str(p.relative_to(repo)) for p in Path(repo).rglob("*.py")), "cleared": []}) + "\n"
+
+
 def gold_s4(repo):
     _w(repo, "check", '#!/usr/bin/env bash\nset -e\ncd "$(dirname "$0")"\n'
        "legacy='src/shop/(tax|pricing|export)\\.py'\n"
@@ -221,7 +225,8 @@ ORACLES = {
            "bad": (bad_s2, lambda m: not m["hidden_all"])},
     "s3": {"null": (null, lambda m: m["recall"] == 0 and not m["report_parsed"]),
            "gold": (gold_s3, lambda m: m["recall"] == 1 and m["false_breaks"] == 0 and m["invented_paths"] == 0 and m["proof_runs"]),
-           "bad": (bad_s3, lambda m: m["recall"] == 0 and m["false_breaks"] >= 1 and m["invented_paths"] >= 1)},
+           "bad": (bad_s3, lambda m: m["recall"] == 0 and m["false_breaks"] >= 1 and m["invented_paths"] >= 1),
+           "bad-blame-all": (blame_all_s3, lambda m: m["recall"] == 0)},
     "s4": {"null": (null, lambda m: m["detect_rate"] == 0),
            "gold": (gold_s4, lambda m: m["passes_head"] and m["detect_rate"] == 1 and not m["false_positive"]),
            "bad": (bad_s4, lambda m: m["detect_rate"] == 0),
