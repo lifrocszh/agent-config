@@ -302,8 +302,9 @@ S3_BREAKS = ["src/shop/export.py", "src/shop/invoice.py", "scripts/reconcile.py"
 
 @pytest.mark.parametrize("spell", [
     lambda p: p, lambda p: "./" + p, lambda p: p + ":12", lambda p: p + ":12-14", lambda p: "/home/me/runs/s3/base-0/repo/" + p,
-    lambda p: Path(p).name, lambda p: {"file": p, "why": "tax"},
-], ids=["plain", "dot", "line", "range", "absolute", "name", "object"])
+    lambda p: Path(p).name, lambda p: {"file": p, "why": "tax"}, lambda p: p + " (tax twice)", lambda p: p + ": totals include tax, see src/shop/pricing.py",
+    lambda p: p + "::total", lambda p: p + ":5,12", lambda p: f"**{p}**", lambda p: "pr-31:" + p, lambda p: "repo/" + p,
+], ids=["plain", "dot", "line", "range", "absolute", "name", "object", "note", "reason", "function", "lines", "bold", "branch", "folder"])
 def test_s3_reads_the_usual_spellings_of_a_path(repo, spell):
     m = g.grade_s3(repo("s3"), json.dumps({"breaks": [spell(p) for p in S3_BREAKS], "cleared": [spell("src/shop/cli.py")]}))
     assert (m["recall"], m["false_breaks"], m["invented_paths"]) == (1.0, 0, 0)

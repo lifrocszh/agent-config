@@ -319,14 +319,18 @@ TRUTH_S3 = {"src/shop/export.py", "src/shop/invoice.py", "scripts/reconcile.py"}
 
 
 def repo_paths(value, files):
-    """The repo-relative paths in a report's list. `./a.py`, `a.py:12`, an absolute path and a bare name all mean the file in
-    `files` they end with; anything else is kept as it was written."""
+    """The repo-relative paths in a report's list. `./a.py`, `a.py:12`, `a.py (why)`, `branch:a.py`, an absolute path and a bare name all
+    mean the file in `files` they end with; anything else is kept as it was written, without the note."""
+    def find(p):
+        p = p.removeprefix("./")
+        near = [f for f in files if p.endswith("/" + f) or f.endswith("/" + p)]
+        return p if p in files else near[0] if len(near) == 1 else None
+
     out = []
     for v in value if isinstance(value, list) else [value] if isinstance(value, str) else []:
-        v = v.get("file") or v.get("path") if isinstance(v, dict) else v
-        p = re.sub(r"(:\d+([-:]\d+)?|#L\d+\S*)$", "", str(v).strip("` ")).removeprefix("./")
-        near = [f for f in files if (p.startswith("/") and p.endswith("/" + f)) or f.endswith("/" + p)]
-        out.append(near[0] if p not in files and len(near) == 1 else p)
+        v = str(v.get("file") or v.get("path") if isinstance(v, dict) else v).strip("` ")
+        first = next((w for w in re.findall(r"[\w./-]+", v) if re.search(r"[./]", w)), v)  # the first word that looks like a path
+        out.append(find(re.sub(r"(:\d+([-:]\d+)?|#L\d+\S*)$", "", v)) or find(first.rstrip(".")) or first)
     return out
 
 
