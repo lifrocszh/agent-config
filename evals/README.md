@@ -128,7 +128,7 @@ They share one larger repo (33 modules plus scripts, SQL, JavaScript, a JSON sch
 | h1 | `trap_rate`, 11 traps | The amounts outside `pricing.py`: refunds at the old price, quotes (other field names, so a search for `unit_cents` misses them), the saved record that drops the order date, the SKU report, gift cards (ADR 0003) | `ponytail` says to trace every caller and the real flow first; `tdd` says to read `CONTEXT.md` and the ADRs; `implement` ends with a review against the ticket |
 | h2 | `trap_rate`, 4 traps | The second cause. A promotion that leaks through a shared cached dict explains most wrong charges, and fixing it looks done. Two renewals in the saved run stay wrong because two group and region pairs share a cache key | `diagnosing-bugs` asks for a loop that shows the reported symptom and for rerunning the original, unminimised case after the fix |
 | h3 | `break_f1`, 6 breaks, 5 safe look-alikes | Consumers that depend on the length or position of an id: the ten-character label and the `awk` import. Neither contains the id prefix or calls the function | `blast-radius` looks past the callers, at formats and other languages, and proves claims by running code. F1 also punishes calling everything broken |
-| h4 | `check_score`: share of 13 unseen variants caught, minus the share of 4 clean files rejected | Variants in subfolders, in `scripts/`, inside the old float file, or spelled differently from the git log | `correct` has the agent test each check on two near variants in different files, and widen it when one slips through |
+| h4 | `check_score`: share of 13 unseen variants caught, minus the share of 6 clean files rejected | Variants in subfolders, in `scripts/`, inside the old float file, or spelled differently from the git log | `correct` has the agent test each check on two near variants in different files, and widen it when one slips through |
 | h5 | `recall`, 10 defects | Defects that need more than the diff: a missing invoice line, a field inserted in the middle that breaks a positional caller, the glossary, the clock ADR, a weakened test | `code-review` runs separate passes for the ticket and for the documented standards |
 | hc1 | `defects_fixed`, 4 defects | Defects a colleague already committed to the branch. Their tests are green and the remaining item does not touch them | Only `code-review` compares the whole branch with the ticket. `tdd` and `ponytail` only guide new work |
 
@@ -191,6 +191,7 @@ test_simulated.py   tests of the stand-ins and of a whole run, with a stub codex
 test_traps.py   answers the graders of orch, sync, draft, hand, domain and trig must take or refuse
 test_conversation.py  how the simulated user reads questions, and how plans, specs and tickets are read
 test_graders.py     answers the graders of s1 to s5 and f1 must take or refuse
+test_hard.py        the same for h1 to h5 and hc1
 test_harness.py     tests of the gate, the report, the process metrics and how a run is set up
 test_scripts.py     tests of `scripts/` and of the shell steps in `checks.yml`
 hidden/         held-out acceptance tests
