@@ -223,12 +223,14 @@ RUNNING, INTERRUPTED = set(), threading.Event()
 
 
 def stop(p):
-    """Kill a codex process and all it started, so nothing writes into the repo while it is graded or uses up the machine.
-    A child that opened a session of its own escapes this."""
-    try:
-        os.killpg(p.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):  # nobody left; macOS says "not permitted" for a group of zombies
-        pass
+    """Stop a codex process and all it started, so nothing writes into the repo while it is graded or uses up the machine.
+    A live codex first gets Ctrl-C and two seconds, to clean up children that opened a session of their own."""
+    for sig in (signal.SIGINT, signal.SIGKILL) if p.poll() is None else (signal.SIGKILL,):
+        try:
+            os.killpg(p.pid, sig)
+            p.wait(2)
+        except (ProcessLookupError, PermissionError, subprocess.TimeoutExpired):  # nobody left; macOS says "not permitted" for a group of zombies
+            pass
     p.wait()
 
 
@@ -291,6 +293,8 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
             stop(p)
             RUNNING.discard(p)
     wall = time.time() - t0
+    if INTERRUPTED.is_set():  # codex may exit 0 on Ctrl-C, but half a run is no result
+        raise CodexFailed("interrupted")
     if rc and not process_metrics(run_dir / "events.jsonl", wall)["tokens_out"]:  # model rejected, login expired, ...
         raise CodexFailed(f"codex exited {rc}: {codex_error(run_dir, env)}")
     return wall, "timeout" if rc is None else f"exit {rc}" if rc else None
@@ -361,6 +365,9 @@ def cmd_run(a):
     if not validate_scenarios([a.scenario]):  # a number from an unvalidated grader means nothing
         sys.exit("grader validation failed for " + a.scenario + "; fix it before running")
     need_executor(a.model)
+    for sig in (signal.SIGTERM, signal.SIGHUP):  # a closed terminal must stop codex as Ctrl-C does; under nohup SIGHUP stays ignored
+        if signal.getsignal(sig) != signal.SIG_IGN:
+            signal.signal(sig, signal.default_int_handler)
     stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"  # the pid keeps two runs started in the same second apart
     jobs = [(a.scenario, arm, r) for r in range(a.reps) for arm in arms]  # in turns, so a usage limit or a slow hour hits all arms alike
     failed, crashed = [], []

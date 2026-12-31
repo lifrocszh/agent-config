@@ -338,22 +338,33 @@ def test_nothing_the_agent_started_outlives_the_run(tmp_path, end, options):
     assert not left
 
 
-def test_ctrl_c_stops_codex(tmp_path):
-    """The agent has a session of its own, so the terminal no longer passes Ctrl-C on to it."""
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+def test_ctrl_c_or_a_closed_terminal_stops_codex(tmp_path, sig):
+    """The agent has a session of its own, so the terminal no longer passes these on to it."""
     code = 'import sys, harness; from pathlib import Path\nharness.validate_scenarios = lambda s: True\nharness.need_executor = lambda m: None\n' \
            'harness.CODEX = sys.argv.pop(1)\nharness.main()'
     stub = tmp_path / "codex"
-    stub.write_text(f'#!/bin/sh\necho $$ > "{tmp_path}/pid.$$"\nexec sleep 60\n')
+    # like codex, it cleans up a child in a session of its own when it is interrupted
+    stub.write_text(f"""#!{sys.executable}
+import os, subprocess
+child = subprocess.Popen(["sleep", "60"], start_new_session=True)
+for pid in (os.getpid(), child.pid):
+    open(f"{tmp_path}/pid.{{pid}}", "w").write(str(pid))
+try:
+    child.wait()
+except KeyboardInterrupt:
+    child.kill()
+""")
     stub.chmod(0o755)
     p = subprocess.Popen([sys.executable, "-c", code, str(stub), "run", "s5", "--arms", "base", "--reps", "3", "--jobs", "2"], cwd=Path(harness.__file__).parent,
                          env=dict(os.environ, EVAL_WORK=str(tmp_path / "work"), EVAL_RESULTS=str(tmp_path / "results")), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pids = []
     for _ in range(200):
         pids = [int(f.read_text() or 0) for f in tmp_path.glob("pid.*")]
-        if len(pids) == 2 and all(pids):
+        if len(pids) == 4 and all(pids):
             break
         time.sleep(0.1)
-    p.send_signal(signal.SIGINT)
+    p.send_signal(sig)
     try:
         assert p.wait(15) != 0
     finally:
@@ -361,4 +372,4 @@ def test_ctrl_c_stops_codex(tmp_path):
         for q in left:
             os.kill(q, 9)
         p.kill()
-    assert len(pids) == 2 and not left and len(list(tmp_path.glob("pid.*"))) == 2 and not (tmp_path / "results").exists()
+    assert len(pids) == 4 and not left and len(list(tmp_path.glob("pid.*"))) == 4 and not (tmp_path / "results").exists()
