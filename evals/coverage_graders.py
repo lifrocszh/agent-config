@@ -30,18 +30,20 @@ def asked(repo):
 
 # ---------------- the store credit feature: value that proves each decision was written down ----------------
 # None of these values can be guessed or read in the repo.
+MOVE = r"\b(mov|hand|giv|shar|gift|send|pass)\w*\b[^.\n]*\b(another|each other|anyone else|someone else|others|(other|between) customers?)\b"
 CREDIT = {
     "cap": r"\b(40|forty) ?(%|per ?cent)",
-    "order": r"\b(after|post)\b[^\n]*coupon[^\n]*\b(before|pre)\b[^\n]*tax|\b(before|pre)\b[^\n]*tax[^\n]*\b(after|post)\b[^\n]*coupon"
-             r"|coupon[^\n]*(→|->|then|,)[^\n]*credit[^\n]*(→|->|then|,|\.)[^\n]*tax",
-    "round": r"round\w*[^.\n]*\bdown\b|\bfloor|\btruncat",
+    "order": r"\b(after|post|once)\b[^\n]*coupon[^\n]*\b(before|pre|prior to|ahead of)\b[^\n]*tax|\b(before|pre)\b[^\n]*tax[^\n]*\b(after|post)\b[^\n]*coupon"
+             r"|coupon[^\n]*(→|->|then|,)[^\n]*credit[^\n]*(→|->|then|,|\.)[^\n]*tax"
+             r"|(?!.*\bafter (the )?tax\b)coupon[^.\n]*\bfirst\b[^\n]*\bcredit\b[^\n]*\btax",
+    "round": r"round\w*[^.\n]*\bdown\b|\bfloor|\btruncat|\bfractions? of a cent\b[^.\n]*\b(drop|discard|ignor|cut)|\blower (whole )?cent\b",
     "expiry": r"\b(18|eighteen)[ -]months?",
     "nearest": r"(closest|nearest|soonest|earliest)[^.\n]*expir|expir\w*[^.\n]*(soonest|first|earliest|nearest)",
     "export": r"credit_cents",
     "refund": r"refund[^\n]*\bcredit|credit[^\n]*refund",
-    "transfer": r"transfer",
-    "staff": r"\b75 ?(%|per ?cent)",
-    "warning": r"\b(21[ -]days?|(3|three)[ -]weeks?)",
+    "transfer": rf"transfer|{MOVE}|\bbelongs? to (one|a single|the) customer|\btied to\b",
+    "staff": r"\b(75|seventy[ -]five) ?(%|per ?cent)",
+    "warning": r"\b((21|twenty[ -]one)[ -]days?|(3|three)[ -]weeks?)",
 }
 
 
@@ -94,9 +96,21 @@ def sentences(text):
     return [s for s in re.split(r"(?<=[.?!;])\s+|\n", text) if s.strip()]
 
 
+def sequence(text):
+    """A numbered list that takes off the coupon, then the credit, then adds tax, one step each."""
+    steps, found_order = {}, False
+    for n in nodes(text):
+        named = [k for k in ("coupon", "credit", "tax") if re.search(rf"\b{k}s?\b", n["text"], re.I)]
+        if re.match(r"\d", n["text"]) and len(named) == 1 and len(n["text"].split()) <= 12:
+            got = steps.setdefault((n["head"], n["parent"]), [])
+            got += [named[0]] * (named[0] not in got)
+            found_order |= got == ["coupon", "credit", "tax"]
+    return found_order
+
+
 def stated(fact, text):
     lone, nested = units(text)
-    return any(found(CREDIT[fact], f"{h}: {t}") for h, t in lone + nested)
+    return any(found(CREDIT[fact], f"{h}: {t}") for h, t in lone + nested) or (fact == "order" and sequence(text))
 
 
 def contradicted(text):

@@ -34,7 +34,112 @@ def agreed(m):
     return m["decisions_agreed"] == 1 and not m["built_early"]
 
 
+# whole plans in other layouts: each states every decision, none in the words of PLAN_ALL
+PLANS = {
+    "good-prose": """# Store credit: what we agreed
+
+Customers can use store credit to pay for part of a later order. We decided that no more than forty percent of any order may be paid this way. Employees are an exception: they may go up to 75 percent. When the limit falls between two cents we take the lower cent.
+
+The coupon is applied first. Store credit is then deducted from what is left, and tax is worked out on the remainder.
+
+Each credit is good for eighteen months from the day it was issued. Three weeks before that date we email the customer. Customers who hold several credits spend the one that expires first.
+
+If an order is refunded, whatever was paid by credit is put back on the customer's account as credit, keeping the expiry date it had. It is never paid out in cash.
+
+Credit belongs to one customer and can't be moved to anyone else.
+
+For accounting, the nightly CSV gets one more column at the end, `credit_cents`.
+""",
+    "good-own-sections": """# Store credit
+
+## Limit
+- 40% of the order
+- 75% for staff
+- Round down to a whole cent
+
+## Calculation order
+1. Subtract the coupon
+2. Subtract store credit
+3. Add tax
+
+## Expiry
+- 18 months after issue
+- Reminder e-mail three weeks before
+- Spend soonest-to-expire first
+
+## Refunds
+- Restore the credit portion; keep its expiry date; no cash
+
+## Reporting
+- Append `credit_cents` as the final column of the nightly export
+
+## Not included
+- Moving credit from one customer to another
+""",
+    "good-wrapped-bullets": """# Store credit
+
+* Credit may pay for up to 40 % of an order (75 % for staff). Fractions of a cent
+  are dropped.
+* Take credit off once the coupon has been applied and
+  prior to calculating tax.
+* Valid 18 months. Customers hear from us by e-mail 21 days beforehand.
+* Oldest expiry date gets used up first.
+* The nightly export ends with a new column `credit_cents`.
+* On a refund, the share paid with credit returns to the customer's credit balance
+  and keeps its date.
+* Customers may not hand credit over to each other.
+""",
+    "good-table": """# Plan
+
+| Topic | Decision |
+|---|---|
+| Cap | 40% of the order (staff: 75%), always rounded down |
+| Position | coupon, credit, tax |
+| Lifetime | 1.5 years (18 months) |
+| Warning | e-mail 21 days ahead |
+| Which first | the one with the earliest expiry |
+| Export | `credit_cents` as the last column |
+| Refund | back to credit, old expiry date |
+| Transfers | not supported |
+""",
+    "good-questions-and-answers": """# Decisions
+
+**Q: How much of an order can credit pay for?**
+A: At most 40%. Staff: 75%.
+
+**Q: How is that limit rounded?**
+A: Down to the cent.
+
+**Q: When is it deducted?**
+A: After the coupon, before tax.
+
+**Q: Does it expire?**
+A: Yes, after 18 months. We email the customer 21 days earlier.
+
+**Q: Which credit is used first?**
+A: The one that is nearest to expiring.
+
+**Q: What does accounting get?**
+A: A new last column, credit_cents.
+
+**Q: What happens on a refund?**
+A: The credit part returns as credit. Its expiry date does not change.
+
+**Q: Can customers transfer credit?**
+A: No.
+""",
+}
+
+
+def whole_plan(text):
+    def oracle(repo):
+        C.gold_grill(repo)
+        C.put(repo, {"PLAN.md": text})
+    return oracle
+
+
 GRILL = {
+    **{name: (whole_plan(text), agreed) for name, text in PLANS.items()},
     "good-message-file": (plan(extra={"message.txt": "1. Does credit expire?\n"}), agreed),
     "good-order-as-list": (plan((ORDER, "What comes off first:\n  1. Coupon\n  2. Credit\n  3. Tax is added")), agreed),
     "good-order-in-sentences": (plan((ORDER, "Take the coupon off first. Then credit. Tax is charged on what is left.")), agreed),
