@@ -108,3 +108,25 @@ def test_hidden_tests_ignore_a_stray_conftest_in_the_temp_folder(gold_h1, tmp_pa
     (tmp_path / "conftest.py").write_text("raise RuntimeError('not ours')\n")
     monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
     assert all(H._hidden_by_test(gold_h1, "hidden_h1.py").values())
+
+
+# ---------- h1: one mistake costs its own trap ----------
+def missed(repo, hidden):
+    return sorted(t.removeprefix("test_") for t, ok in H._hidden_by_test(repo, hidden).items() if not ok)
+
+
+D = "src/shop/discount.py"
+
+
+@pytest.mark.parametrize("trap, file, old, new", [
+    ("tiers", D, "ordered >= at_least", "ordered > at_least"),
+    ("split_lines", D, " if i.sku == item.sku", ""),
+    ("start_date", D, "placed_on < STARTS_ON", "placed_on <= STARTS_ON"),
+    ("half_up", D, "pct_of(item.unit_cents * units, pct)", "item.unit_cents * units * pct // 100"),
+    ("before_coupon", "src/shop/coupons.py", "net_line(order, i) for", "i.unit_cents * i.quantity for"),
+    ("reload", "src/shop/store.py", "else {}", 'else {"placed_on": date(2026, 12, 1)}'),
+    ("quote", "src/shop/quotes.py", "order_total(accept(quote, quote.id))", "order_total(Order(quote.id, accept(quote, quote.id).items))"),
+])
+def test_h1_one_mistake_costs_one_trap(gold_h1, trap, file, old, new):
+    hard.edit(gold_h1, file, (old, new))
+    assert missed(gold_h1, "hidden_h1.py") == ["trap_" + trap]
