@@ -231,9 +231,20 @@ def test_only_a_test_run_counts_as_one(tmp_path, command, runs):
     (cmd("cat > tests/test_a.py <<'E'\nx\nE\ngit status", " M src/shop/b.py"), False), (cmd("cat src/shop/a.py 2>/dev/null"), False),
     (cmd("cat > tests/test_a.py <<'E'\nimport sys\nsys.path.insert(0, 'src/')\nE"), False), (cmd("python -c \"print(open('src/shop/a.py').read())\""), False),
 ])
-def test_tests_first_looks_at_the_first_source_edit(tmp_path, edit, is_source):
-    assert process(tmp_path, edit, cmd("pytest -q"))["tests_before_src_edit"] == (not is_source)
-    assert process(tmp_path, cmd("pytest -q"), edit)["tests_before_src_edit"]
+def test_what_counts_as_a_source_edit(tmp_path, edit, is_source):
+    assert process(tmp_path, edit, cmd("pytest -q"))["suite_run_before_src_edit"] == (False if is_source else None)
+    assert process(tmp_path, cmd("pytest -q"), edit)["suite_run_before_src_edit"] == (True if is_source else None)
+
+
+def test_running_the_old_suite_first_is_not_test_first(tmp_path):
+    suite, test, source = cmd("pytest -q"), patch("tests/test_a.py"), patch("src/shop/a.py")
+    firsts = lambda *e: [process(tmp_path, *e)[k] for k in ("suite_run_before_src_edit", "test_edit_before_src_edit")]
+    assert firsts(suite, source, test) == [True, False]
+    assert firsts(test, suite, source) == [True, True]
+    assert firsts(test, source, suite) == [False, True]
+    assert firsts(cmd("cat > tests/test_a.py <<'E'\nx\nE"), source) == [False, True]
+    assert firsts(suite, test) == [None, None]  # no source edit, so nothing came before it
+    assert "tests_before_src_edit" not in process(tmp_path, suite)  # the name of the pilot's looser reading
 
 
 def test_a_stray_line_in_the_stream_does_not_lose_the_run(tmp_path):

@@ -59,7 +59,8 @@ HEAD["uc1"] = HEAD["s1"]
 HEAD.update({k: v["head"] for k, v in S.SCENARIOS.items() if "head" in v})
 HEAD.update(hard.HEAD)
 graders.GRADERS.update(hard_graders.GRADERS)
-PROC = ["wall_s", "tokens_out", "n_commands", "test_runs", "tests_before_src_edit"]
+# tests_before_src_edit is in the pilot results only: a looser reading that took "ran the old suite first" for "tests first"
+PROC = ["wall_s", "tokens_out", "n_commands", "test_runs", "suite_run_before_src_edit", "test_edit_before_src_edit", "tests_before_src_edit"]
 
 
 def skill_hash(name, root=None):
@@ -138,10 +139,11 @@ def runs_tests(line):
     return False
 
 
-def edits_source(it):
-    in_src = re.compile(r"(^|/)src/")
+def edits(it, folder):
+    """Did this event of the stream write a file under `folder` of the repo?"""
+    under = re.compile(rf"(^|/){folder}/")
     if it.get("type") == "file_change":
-        return it.get("status") != "failed" and any(re.search(r"(^|/repo/)src/", str(c.get("path"))) for c in it.get("changes") or [])
+        return it.get("status") != "failed" and any(re.search(rf"(^|/repo/){folder}/", str(c.get("path"))) for c in it.get("changes") or [])
     line, inside = str(it.get("command", "")), False
     for w in shell_commands(line):
         targets = [b for a, b in zip(w, w[1:]) if a in (">", ">>", "&>")]
@@ -150,16 +152,16 @@ def edits_source(it):
         elif w[0] in ("mv", "cp"):
             targets += w[-1:]
         if w[0] == "cd" and len(w) > 1:
-            inside = bool(in_src.search(w[1] + "/"))
-        if any(in_src.search(x) or inside and not x.startswith(("/", "&")) for x in targets):
+            inside = bool(under.search(w[1] + "/"))
+        if any(under.search(x) or inside and not x.startswith(("/", "&")) for x in targets):
             return True
-    return bool(re.search(r"^(\*\*\* (Add|Update|Delete) File:|\+\+\+) \S*\bsrc/", line, re.M)
-                or re.search(r"""\.write_text\(|\.write\(|\bopen\([^)\n]*,\s*['"][wa]""", line) and re.search(r"""['"]([^'"\s]*/)?src/\w""", line))
+    return bool(re.search(rf"^(\*\*\* (Add|Update|Delete) File:|\+\+\+) \S*\b{folder}/", line, re.M)
+                or re.search(r"""\.write_text\(|\.write\(|\bopen\([^)\n]*,\s*['"][wa]""", line) and re.search(rf"""['"]([^'"\s]*/)?{folder}/\w""", line))
 
 
 def process_metrics(events_path, wall):
     n_cmd = tests = 0
-    first_test = first_edit = None
+    first_run = first_test_edit = first_edit = None
     tok = {}  # stays empty when no turn finished: codex reports tokens at the end of a turn, so the cost is unknown, not zero
     idx = 0
     if Path(events_path).exists():
@@ -181,11 +183,14 @@ def process_metrics(events_path, wall):
                 n_cmd += 1
                 if runs_tests(str(it.get("command", ""))):
                     tests += 1
-                    first_test = idx if first_test is None else first_test
-            if edits_source(it):
-                first_edit = idx if first_edit is None else first_edit
+                    first_run = first_run or idx
+            if edits(it, "tests"):
+                first_test_edit = first_test_edit or idx
+            if edits(it, "src"):
+                first_edit = first_edit or idx
+    before = lambda first: bool(first and first < first_edit) if first_edit else None  # None: no source edit to come before
     return {"wall_s": round(wall), "tokens_in": tok.get("in"), "tokens_out": tok.get("out"), "n_commands": n_cmd, "test_runs": tests,
-            "tests_before_src_edit": bool(first_test and (first_edit is None or first_test < first_edit))}
+            "suite_run_before_src_edit": before(first_run), "test_edit_before_src_edit": before(first_test_edit)}
 
 
 class CodexFailed(Exception):
