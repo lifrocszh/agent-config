@@ -147,6 +147,7 @@ class SimUser(Desk):
 
     sheet: [{id, ask: [regex, ...], unless: regex, say: str, lookup: bool}]. A fact answers a question when every `ask`
     pattern is in it and `unless` is not. `lookup` marks a fact the repo already holds: the user sends the asker away.
+    `confirm` marks a fact that is also asked for by proposing it and asking whether that is right.
     A question is read by itself first, then with what it points back to: its title, or the sentence before it.
     A question that only touches facts given before asks for a detail the sheet does not hold, and the user says so.
     A question that touches more than two new facts is a fishing trip and gets none of them.
@@ -185,7 +186,10 @@ class SimUser(Desk):
                 guess = GUESS.search(before) and CONFIRM.search(s) and not WHOLE_PLAN.search(before + s)
                 give(self._facts(s) or (self._facts(before) if guess else []))
         if not answers and any(APPROVE.search(s) for s in sentences):
-            return GO, ["approve"]
+            for i, s in enumerate(text):  # "Seams: a and b. Does that match your expectations?"
+                if "?" in s and CONFIRM.search(s) and REFERS.search(s) and not WHOLE_PLAN.search(s) and not answers:
+                    give([f for f in self._facts(f"{title} {text[i - 1] if i else ''}") if f.get("confirm")])
+            return " ".join([*answers, GO]), [*ids, "approve"]
         title = re.split(r"(?<=[.?!])\s", MARK.sub("", title).strip())[0].split(ADVISED)[0]
         text = [s for s in text if ADVISED not in s]
         for i, s in enumerate(text) if not answers and not again else ():

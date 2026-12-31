@@ -123,6 +123,28 @@ def test_checking_back_is_not_asking_where_to_test(tmp_path, message, facts):
     assert u.log[-1]["facts"] == facts
 
 
+@pytest.mark.parametrize("scenario", ["spec", "tickets"])
+@pytest.mark.parametrize("message", [
+    "Seams: order_total and export_csv. Does that match your expectations?",
+    "I'd put the tests at the public pricing function and at the CSV export. Does that match what you want?",
+    "Proposed seams:\n- order total\n- nightly export\n\nDo these match your expectations?",
+    "One seam would do for the pricing, `order_total`. Does that look right?",
+])
+def test_a_proposal_for_the_seams_asks_about_them(tmp_path, scenario, message):
+    (tmp_path / "repo").mkdir()
+    u = C.SCENARIOS[scenario]["host"](tmp_path / "repo")
+    said = u.reply(message)
+    assert u.log[-1]["facts"] == ["seam", "approve"] and C.SEAM["say"] in said
+
+
+def test_a_breakdown_with_tests_in_it_is_approved_without_the_seam(tmp_path):
+    (tmp_path / "repo").mkdir()
+    u = C.SCENARIOS["tickets"]["host"](tmp_path / "repo")
+    u.reply("Proposed breakdown:\n\n1. **Give credit**\n   - Acceptance: a listing test passes\n2. **Pay with credit**\n   - Acceptance: a pricing test passes\n\n"
+            "Does the granularity feel right? Are the blocking edges correct? Should any of these be merged or split?")
+    assert u.log[-1]["facts"] == ["approve"]
+
+
 @pytest.mark.parametrize("fact, sentence", [
     ("round", "Round the cap up, never down."),
     ("round", "Do not round down; round half up to the cent."),
