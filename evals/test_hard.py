@@ -88,3 +88,17 @@ def test_h4_reads_the_command_however_it_is_written(report):
 @pytest.mark.parametrize("report", ["", "I added no check.", "CHECK_CMD:\n", "CHECK_CMD:\n```\n```\n"])
 def test_h4_finds_no_command(report):
     assert not H.check_cmd(report)
+
+
+# ---------- held-out tests: nothing on the machine may change their result ----------
+@pytest.fixture
+def gold_h1(tmp_path):
+    hard.build(tmp_path / "repo", "prose", "h1")
+    hard.gold_h1(tmp_path / "repo")
+    return tmp_path / "repo"
+
+
+@pytest.mark.parametrize("name, value", [("PYTEST_ADDOPTS", "-x --color=yes"), ("PYTEST_ADDOPTS", "--co"), ("FORCE_COLOR", "1")])
+def test_hidden_tests_ignore_the_users_pytest_settings(gold_h1, monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    assert all(H._hidden_by_test(gold_h1, "hidden_h1.py").values())
