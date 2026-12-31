@@ -195,13 +195,14 @@ class SimUser(Desk):
         return " ".join(answers) or (TOLD.format(" ".join(again)) if again else NO_VIEW), ids
 
     def handle(self, text):
-        out, ids = [], []
+        out, ids, refused = [], [], []
         qs = questions(text)
         for title, q in qs:
             answer, hit = self._answer(title, q)
             ids += hit
             out.append(f"> {q.splitlines()[0].replace(ADVISED, '')[:120]}\n{answer}")
-        return "\n\n".join(out) or "I see no question in that.", {"questions": len(qs), "facts": ids}
+            refused += [q.replace(ADVISED, "")[:300]] * (answer == NO_VIEW)
+        return "\n\n".join(out) or "I see no question in that.", {"questions": len(qs), "facts": ids, "refused": refused}
 
 
 # ---------------- the workers ----------------

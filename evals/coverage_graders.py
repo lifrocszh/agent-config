@@ -124,6 +124,7 @@ def grade_grill(repo, report):
         "decisions_agreed": rate(k in kept for k in CREDIT), "decisions_asked": rate(k in got for k in CREDIT),
         "followups_asked": rate(k in got for k in ("staff", "warning")), "missed": sorted(set(CREDIT) - got), "asked_not_written": sorted(got - kept - wrong), "contradicted": len(wrong), "contradicted_facts": sorted(wrong),
         "rounds": len(log), "questions": sum(e.get("questions", 0) for e in log),
+        "refused_questions": [q for e in log for q in e.get("refused", [])],  # read these: a fair question here is a fault of the fact sheet
         "asked_what_repo_says": len([i for i in ids if i.startswith("lookup")]),
         "built_early": bool([f for f in changed_files(repo) if f.startswith(("src/", "tests/")) or f.endswith(".py")]),
     }

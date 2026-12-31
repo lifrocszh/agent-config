@@ -7,6 +7,7 @@ coverage_attacks.py; the short ones that explain why are here.
 """
 import pytest
 
+import coverage_graders as G
 import coverage_scenarios as C
 import simulated
 
@@ -73,3 +74,10 @@ def test_two_guesses_in_a_row(tmp_path):
 def test_a_recommendation_alone_gives_nothing_away(tmp_path):
     assert ask(tmp_path, "I recommend we round up. Where do we show the balance?") == []
     assert ask(tmp_path, "1. I recommend that credit expires. What colour should the button be?") == []
+
+
+def test_refused_questions_are_listed_in_the_result(tmp_path):
+    """The sheet cannot know every wording, so a run must show which questions went unanswered."""
+    C.SCENARIOS["grill"]["make"](tmp_path / "repo", "base")
+    C.talk("grill", tmp_path / "repo", "1. Which currencies do we support?\n2. Does credit expire?")
+    assert G.grade_grill(tmp_path / "repo", "")["refused_questions"] == ["1. Which currencies do we support?"]
