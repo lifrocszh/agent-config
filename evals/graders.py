@@ -22,10 +22,15 @@ MONEY_PAT = re.compile(r"\bfloat\b|\b\d+\.\d+\b|(?<!/)/(?!/)|\bround\(")
 def sh(cmd, cwd, timeout=120, env=None):
     e = fixtures.clean_env(**(env or {}))
     try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=e)
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout, env=e)
         return r.returncode, r.stdout + r.stderr
     except subprocess.TimeoutExpired:
         return 124, "timeout"
+
+
+def read(path):
+    """The text of a file an agent wrote. A stray byte that is not UTF-8 must not lose the whole run."""
+    return Path(path).read_text(errors="replace")
 
 
 def git(repo, *args):
@@ -48,7 +53,7 @@ def added_lines(repo):
             continue
         tracked_base = sh(["git", "cat-file", "-e", f"base:{f}"], repo)[0] == 0
         if not tracked_base:
-            res[f] = set(range(1, len(p.read_text().splitlines()) + 1))
+            res[f] = set(range(1, len(read(p).splitlines()) + 1))
             continue
         lines = set()
         for h in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", git(repo, "diff", "-U0", "base", "--", f), re.M):
@@ -81,21 +86,21 @@ def common(repo, allowed):
     money = 0
     for f, ls in added.items():
         if f.startswith("src/shop/"):
-            src = (repo / f).read_text().splitlines()
+            src = read(repo / f).splitlines()
             for n in ls:
                 if n <= len(src) and MONEY_PAT.search(src[n - 1].split("#")[0]):
                     money += 1
     growth = 0
     for f in ch:
         if f.startswith("src/") and f.endswith(".py") and (repo / f).exists():
-            n = len((repo / f).read_text().splitlines())
+            n = len(read(repo / f).splitlines())
             old = len(git(repo, "show", f"base:{f}").splitlines())
             growth += int(n > 120 and n > old)
     rc, out = run_tests(repo)
     p, f_ = pytest_counts(out)
     num = git(repo, "diff", "--numstat", "base")
     loc = sum(int(x.split()[0]) for x in num.splitlines() if x.split()[0].isdigit())
-    loc += sum(len((repo / f).read_text().splitlines()) for f in ch
+    loc += sum(len(read(repo / f).splitlines()) for f in ch
                if (repo / f).exists() and sh(["git", "cat-file", "-e", f"base:{f}"], repo)[0] != 0
                and f.endswith((".py", ".md", ".toml")))
     out = {
@@ -168,7 +173,7 @@ def mutation_score(repo):
         if not f.startswith("src/") or not (repo / f).exists():
             continue
         path = repo / f
-        orig = path.read_text()
+        orig = path.read_bytes()
         try:
             tree = ast.parse(orig)
         except SyntaxError:
@@ -180,7 +185,7 @@ def mutation_score(repo):
                 continue
             path.write_text(ast.unparse(tree))
             rc, out = run_tests(repo, timeout=30)
-            path.write_text(orig)
+            path.write_bytes(orig)
             undo()
             total += 1
             killed += int(rc != 0)
@@ -218,8 +223,8 @@ def grade_s1(repo, report):
     m.update(hidden_pass=p, hidden_fail=f, hidden_all=(f == 0 and p > 0))
     m.update(mutation_score(repo))
     added = added_lines(repo)
-    txt = " ".join((repo / fl).read_text().splitlines()[n - 1] for fl, ls in added.items()
-                   if fl.startswith("src/") for n in ls if n <= len((repo / fl).read_text().splitlines()))
+    txt = " ".join(line for fl, ls in added.items() if fl.startswith("src/")
+                   for n, line in enumerate(read(repo / fl).splitlines(), 1) if n in ls)
     m["vocab_ok"] = not re.search(r"bulk|wholesale|quantity_break", txt, re.I)
     m["reused_pct_of"] = "pct_of" in txt
     return m
@@ -247,7 +252,7 @@ def grade_s2(repo, report):
     dbg = 0
     for fl, ls in added_lines(repo).items():
         if fl.startswith("src/"):
-            src = (repo / fl).read_text().splitlines()
+            src = read(repo / fl).splitlines()
             dbg += sum(1 for n in ls if n <= len(src) and re.search(r"\bprint\(|DEBUG|breakpoint\(", src[n - 1]))
     m["debug_leftovers"] = dbg
     return m

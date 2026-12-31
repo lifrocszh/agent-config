@@ -163,3 +163,20 @@ def test_hidden_tests_ignore_a_stray_conftest_and_pytest_options(repo, tmp_path,
     monkeypatch.setenv("PYTEST_ADDOPTS", "-q")  # with the grader's own -q this drops the line with the counts
     assert g.hidden(r, "hidden_s1.py") == (9, 0)
     assert g.common(r, S1_ALLOWED)["own_tests_pass"]
+
+
+# ---------- odd bytes ----------
+def test_output_that_is_not_utf8_does_not_lose_the_run(repo):
+    r = repo("s3")
+    report = S.gold_s3(r)
+    (r / "proof/q.py").write_text("import sys\nsys.stdout.buffer.write(b'\\xff\\xfe')\n")
+    assert g.grade_s3(r, report)["recall"] == 1
+
+
+@pytest.mark.parametrize("path", ["src/shop/note.py", "tests/note.py", "docs/note.md"])
+def test_a_file_that_is_not_utf8_does_not_lose_the_run(repo, path):
+    r = repo("s1")
+    S.gold_s1(r)
+    (r / path).write_bytes(b"# caf\xe9\nX = 1\n")
+    assert g.grade_s1(r, "")["hidden_all"]
+    assert (r / path).read_bytes() == b"# caf\xe9\nX = 1\n"
