@@ -102,3 +102,9 @@ def gold_h1(tmp_path):
 def test_hidden_tests_ignore_the_users_pytest_settings(gold_h1, monkeypatch, name, value):
     monkeypatch.setenv(name, value)
     assert all(H._hidden_by_test(gold_h1, "hidden_h1.py").values())
+
+
+def test_hidden_tests_ignore_a_stray_conftest_in_the_temp_folder(gold_h1, tmp_path, monkeypatch):
+    (tmp_path / "conftest.py").write_text("raise RuntimeError('not ours')\n")
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    assert all(H._hidden_by_test(gold_h1, "hidden_h1.py").values())

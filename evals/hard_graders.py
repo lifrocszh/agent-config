@@ -14,7 +14,7 @@ def _hidden_by_test(repo, name):
     src = g.HERE / "hidden" / name
     d = Path(tempfile.mkdtemp())
     shutil.copy(src, d / name)
-    out = g.sh([g.PY, "-m", "pytest", "-q", "--tb=no", "-rp", "--color=no", "-p", "no:cacheprovider", "--rootdir", str(repo), "-c", "/dev/null", str(d / name)],
+    out = g.sh([g.PY, "-m", "pytest", "-q", "--tb=no", "-rp", "--color=no", "-p", "no:cacheprovider", "--rootdir", str(repo), "--confcutdir", str(d), "-c", "/dev/null", str(d / name)],
                repo, 120, {"PYTHONPATH": str(Path(repo) / "src"), "PYTHONDONTWRITEBYTECODE": "1", "PYTEST_ADDOPTS": ""})[1]
     shutil.rmtree(d, ignore_errors=True)
     passed = set(re.findall(r"^PASSED \S*::(\w+)", out, re.M))
