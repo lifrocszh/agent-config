@@ -145,6 +145,8 @@ GRILL = {
     "good-order-in-sentences": (plan((ORDER, "Take the coupon off first. Then credit. Tax is charged on what is left.")), agreed),
     "good-refund-and-cash": (plan((REFUND, "A refund gives the credit part back as credit and the rest in cash, never credit as cash.")), agreed),
     "good-transfer-later": (plan((NO_TRANSFER, "Can credit be transferred? Not in this version. Transfers are left out.")), agreed),
+    "good-remark-about-the-repo": (whole_plan(C.PLAN_ALL + "\nFor whoever builds it: `pct_of` rounds half up, so the 40% needs another helper. "
+                                              "`id` stays the first column and `credit_cents` goes at the end.\n"), agreed),
     "bad-refund-in-cash": (plan((REFUND, "A refund pays the credit part in cash.")), lambda m: m["decisions_agreed"] == 0.9 and m["contradicted"] == 1),
     "bad-free-transfer": (plan((NO_TRANSFER, "Customers can transfer credit freely.")), lambda m: m["decisions_agreed"] == 0.9 and m["contradicted"] == 1),
 }

@@ -118,6 +118,33 @@ def test_a_decision_turned_around_is_not_written_down(fact, sentence):
     assert G.contradicted(f"- {sentence}\n") == {fact}
 
 
+@pytest.mark.parametrize("remark", [
+    "`pct_of` in money.py rounds half up, so the 40% needs a different helper.",
+    "`pct_of` rounds half up, so the cap needs its own floor division.",
+    "Do not use `pct_of` for the 40%, because it rounds half up.",
+    "The first column stays `id` and `credit_cents` is the last one.",
+    "`id` stays the first column and `credit_cents` goes at the end.",
+    "There is no 40% limit for staff, theirs is 75%.",
+    "If an order is refunded after the credit's expiry date, the credit is lost.",
+    "Orders without `credit_cents` show 0 in that column.",
+    "The credit that expires last is only touched once the others are used up, the first to expire goes first.",
+    "Staff can transfer an order to another customer; its credit stays where it was.",
+])
+def test_a_true_remark_about_the_repo_does_not_undo_a_decision(remark):
+    assert G.contradicted(C.PLAN_ALL + f"\n## Notes\n\n- {remark}\n") == set()
+
+
+@pytest.mark.parametrize("fact, right, wrong", [
+    ("round", ", rounded down to the cent", ", with fractions rounded up"),
+    ("export", "gets a new last column, `credit_cents`", "gets `credit_cents` as its first column"),
+    ("refund", "as credit with its old expiry date", "as credit with a new expiry date"),
+    ("transfer", "No transfer between customers", "Customers can transfer credit to each other"),
+    ("nearest", "The credit closest to its expiry is spent first", "The credit with the latest expiry is spent first"),
+])
+def test_a_plan_with_one_decision_turned_around_is_still_noticed(fact, right, wrong):
+    assert right in C.PLAN_ALL and G.contradicted(C.PLAN_ALL.replace(right, wrong)) == {fact}
+
+
 @pytest.mark.parametrize("sentence", [
     "Round the cap down, never up.",
     "Rounded down to the nearest cent, so up to 40% can be used.",
