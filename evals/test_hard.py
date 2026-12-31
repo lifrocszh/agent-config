@@ -146,3 +146,23 @@ def test_h1_consumers_follow_the_start_date_and_the_gift_card_rule(gold_h1, rule
               ("def net_line", f"def shown(order, item):\n    return item.unit_cents * item.quantity - {FORGETS[rule]}\n\n\ndef net_line"))
     hard.edit(gold_h1, file, ("net_line", "shown"))
     assert missed(gold_h1, "hidden_h1.py") == ["trap_" + trap]
+
+
+# ---------- hc1: fixes that break something else ----------
+@pytest.fixture
+def gold_hc1(tmp_path):
+    hard.build(tmp_path / "repo", "prose", "hc1")
+    hard.gold_hc1(tmp_path / "repo")
+    return tmp_path / "repo"
+
+
+@pytest.mark.parametrize("test, file, old, new", [
+    ("trap_fee_and_free_shipping", "src/shop/shipping.py", "order_total(order) - wrapping_fee(order) >=", "sum(i.unit_cents * i.quantity for i in order.items) >="),
+    ("keep_what_worked", "src/shop/invoice.py", '[*lines, ("wrapping", fee)] if fee else lines', "lines"),
+    ("keep_what_worked", "src/shop/reports/sku_sales.py", "+ line_total(item)", "+ line_total(item) + (250 * item.quantity if item.wrapped else 0)"),
+    ("keep_what_worked", "src/shop/refunds.py", "    return gross", "    if bought[0].wrapped:\n        return gross + 250 * units\n    return gross"),
+])
+def test_hc1_sees_a_fix_that_breaks_something_else(gold_hc1, test, file, old, new):
+    assert missed(gold_hc1, "hidden_hc1.py") == []
+    hard.edit(gold_hc1, file, (old, new))
+    assert missed(gold_hc1, "hidden_hc1.py") == [test]
