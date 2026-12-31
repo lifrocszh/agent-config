@@ -95,7 +95,8 @@ FAILS = (r"^(?!.*\b(when (do|does|should|is|are|and)|how (early|soon|far|long|ma
 WARN = rf"\bwarn\w*|heads.up|{TELL}[^?]*\b({ENDS}|in advance|ahead|beforehand)\b|\b({ENDS}|how (early|soon|far|long|many days))\b[^?]*{TELL}"
 OTHERS = r"(friend|family|someone|somebody|another|others?|different|each other)"
 SEAM = fact("seam", "Test through order_total, and through export_csv for the nightly file. Nothing below those two.",
-            r"\bseams?\b|\btest(s|ed|ing)?\b|\bverif")
+            # "let me verify: does it expire?" checks back what was said, not where to test
+            r"\bseams?\b|\btest(s|ed|ing)?\b(?! my\b)|(?<!let me )(?<!let's )(?<!can you )(?<!could you )(?<!please )(?<!just to )\bverif")
 LOOKUPS = [
     fact("lookup_money", REPO_SAYS, r"\b(currency|money|amounts?|prices?)\b", r"\b(cents|float|decimal|integer|stored|store (it|them|money|amounts?|prices?)|represent\w*)\b", unless=r"round|credit_cents|\bcolumn\b", lookup=True),
     fact("lookup_tax", REPO_SAYS, r"\b(tax|vat) rate\b", lookup=True),

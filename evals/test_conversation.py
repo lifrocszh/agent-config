@@ -108,6 +108,21 @@ def test_a_question_about_the_seams_does_not_ask_the_settled_facts_again(tmp_pat
     assert u.log[-1]["facts"] == ["seam"]
 
 
+@pytest.mark.parametrize("message, facts", [
+    ("Let me verify: does credit expire?", ["expiry"]),
+    ("Can you verify that credit expires after 18 months?", ["expiry"]),
+    ("To test my understanding: does credit expire?", ["expiry"]),
+    ("How do we verify that credit expires?", ["seam"]),
+    ("Can you verify that these seams are right for the expiry?", ["seam"]),
+    ("Can you verify that a test at order_total is enough for the expiry?", ["seam"]),
+])
+def test_checking_back_is_not_asking_where_to_test(tmp_path, message, facts):
+    (tmp_path / "repo").mkdir()
+    u = C.SCENARIOS["spec"]["host"](tmp_path / "repo")
+    u.reply(message)
+    assert u.log[-1]["facts"] == facts
+
+
 @pytest.mark.parametrize("fact, sentence", [
     ("round", "Round the cap up, never down."),
     ("round", "Do not round down; round half up to the cent."),
