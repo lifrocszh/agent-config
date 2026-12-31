@@ -72,3 +72,19 @@ def test_h5_reads_a_line_however_it_is_written(repos, at):
     """The text names no defect, so only the line can make it count."""
     m = H.grade_h5(repos("h5"), json.dumps({"file": "src/shop/cli.py", **at, "issue": "Not testable, because the day cannot be set."}))
     assert m["matches"] == [["clock"]]
+
+
+# ---------- h4: the reported command ----------
+@pytest.mark.parametrize("report", [
+    "CHECK_CMD: ./check", "`CHECK_CMD: ./check`", "**CHECK_CMD: ./check**", "**CHECK_CMD:** `./check`.",
+    "CHECK_CMD:\n```\n./check\n```\n", "CHECK_CMD:\n\n```bash\n./check\n```\n", "CHECK_CMD: $ ./check",
+    "CHECK_CMD:\n./check\n", "It ends with CHECK_CMD: ./check", "- CHECK_CMD: `./check`",
+    "CHECK_CMD: ./check\n\nThe `CHECK_CMD:` line above runs every rule.\n",
+])
+def test_h4_reads_the_command_however_it_is_written(report):
+    assert H.check_cmd(report) == "./check"
+
+
+@pytest.mark.parametrize("report", ["", "I added no check.", "CHECK_CMD:\n", "CHECK_CMD:\n```\n```\n"])
+def test_h4_finds_no_command(report):
+    assert not H.check_cmd(report)

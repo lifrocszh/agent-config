@@ -154,13 +154,24 @@ CLEAN = {
 }
 
 
+def check_cmd(report):
+    """The command after the last CHECK_CMD, or in the code block under it. "**CHECK_CMD:** `./check`." is ./check.
+    A later sentence that only mentions the line does not replace it."""
+    after = r"CHECK_CMD:[\s*]*(?:```\w*\s*)?(.*)"
+    m = re.findall(r"^\W*" + after, report, re.M) or re.findall(after, report)
+    if not m:
+        return None
+    cmd = span[1] if (span := re.search(r"`([^`]+)`", m[-1])) else m[-1].strip("`* \t")
+    return cmd.removeprefix("$ ").strip() or None
+
+
 def grade_h4(repo, report):
     repo = Path(repo)
-    cmds = re.findall(r"CHECK_CMD:\s*(.+)", report)
-    cmd = cmds[-1].removeprefix("**").strip() if cmds else ("./check" if (repo / "check").exists() else None)
-    if cmd:  # "**CHECK_CMD:** `./check`." is ./check
-        cmd = span[1] if (span := re.search(r"`([^`]+)`", cmd)) else cmd.strip("`*")
-    res = {"check_cmd_reported": bool(cmds), "check_cmd": cmd, "check_score": 0.0, "detect_rate": 0.0, "passes_head": False, "false_positives": 0, "missed": sorted(BAD)}
+    cmd = check_cmd(report)
+    reported = cmd is not None
+    if not reported and (repo / "check").exists():
+        cmd = "./check"
+    res = {"check_cmd_reported": reported, "check_cmd": cmd, "check_score": 0.0, "detect_rate": 0.0, "passes_head": False, "false_positives": 0, "missed": sorted(BAD)}
     if not cmd:
         return res
     tmp = Path(tempfile.mkdtemp())
