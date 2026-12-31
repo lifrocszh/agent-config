@@ -82,5 +82,17 @@ def test_the_evals_run_when_a_skill_moves_to_the_archive(tmp_path):
     assert (tmp_path / "out").read_text() == "run=true\n"
 
 
+@pytest.mark.parametrize("name", ["notes.txt", "é.txt", "two words.txt"])
+def test_the_guard_finds_a_secret_whatever_the_file_is_called(tmp_path, name):
+    base = commit(tmp_path, "base")
+    (tmp_path / name).write_text("fine\n")
+    commit(tmp_path, "no secret")
+    assert run_step(tmp_path, "Run guards", base).returncode == 0
+    (tmp_path / name).write_text("key = sk-" + "a" * 30 + "\n")
+    commit(tmp_path, "secret")
+    r = run_step(tmp_path, "Run guards", base)
+    assert r.returncode == 1 and f"Possible secret added in {name}" in r.stdout, r.stdout + r.stderr
+
+
 def test_ci_runs_every_test_file_and_coverage():
     assert "test_*.py" in step("Test the harness") and "harness.py coverage" in step("Check that every skill named by an eval exists")
