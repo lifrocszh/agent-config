@@ -309,7 +309,9 @@ def grade_s4(repo, report):
     sh(["git", "add", "-A"], r3)
     res["false_positive"] = not runs_ok(r3)
     shutil.rmtree(tmpd, ignore_errors=True)
-    res.update(detected=f"{det}/5", detect_rate=round(det / 5, 2), missed=missed)
+    # A check that also rejects good code tells nobody which code is bad, so it has detected nothing. `detected` keeps the raw count.
+    useful = res["passes_head"] and not res["false_positive"]
+    res.update(detected=f"{det}/5", detect_rate=round(det / 5, 2) if useful else 0.0, missed=missed)
     return res
 
 
