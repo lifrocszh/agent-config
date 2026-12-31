@@ -314,3 +314,12 @@ def test_a_timeout_also_stops_the_children(tmp_path):
     assert rc == 124
     time.sleep(2.5)
     assert not (tmp_path / "late").exists()
+
+
+# ---------- both arms of a scenario start from the same repo ----------
+@pytest.mark.parametrize("scen", ["s1", "f1"])
+def test_the_scope_file_is_hidden_from_git_in_both_arms(repo, scen):
+    base, skills = repo(scen, "bounded"), repo(scen, "bounded")
+    fixtures.install_skills(skills, ["tdd"], g.HERE.parent / "home/.claude/skills")
+    assert g.git(base, "status", "--porcelain") == g.git(skills, "status", "--porcelain") == ""
+    assert (base / ".scope").exists()

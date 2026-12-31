@@ -373,6 +373,8 @@ def build(dest, env, scen):
             commit(r, msg)
     if scen in ("s1", "s2", "f1") and env == "bounded":
         (r / ".scope").write_text(SCOPES[scen])  # untracked on purpose: part of the ticket
+        with open(r / ".git/info/exclude", "a") as f:  # and hidden from `git status`, as install_skills does in the skill arms
+            f.write("\n.scope\n")
     if scen == "s3":
         sh(r, "git", "checkout", "-q", "-b", "pr-31")
         p = r / "src/shop/pricing.py"
