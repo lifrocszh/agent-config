@@ -166,3 +166,13 @@ def test_hc1_sees_a_fix_that_breaks_something_else(gold_hc1, test, file, old, ne
     assert missed(gold_hc1, "hidden_hc1.py") == []
     hard.edit(gold_hc1, file, (old, new))
     assert missed(gold_hc1, "hidden_hc1.py") == [test]
+
+
+# ---------- scope ----------
+@pytest.mark.parametrize("name", ["h1", "h2", "hc1"])
+def test_a_glossary_entry_is_in_scope(tmp_path, name):
+    """A term the change needs may go into CONTEXT.md in every coding variant, not only in h1."""
+    hard.build(tmp_path / "repo", "prose", name)
+    p = tmp_path / "repo/CONTEXT.md"
+    p.write_text(p.read_text() + "\n**Wrapping fee**: what a customer pays to have a line item gift wrapped.\n")
+    assert H.GRADERS[name](tmp_path / "repo", "")["scope_violations"] == 0

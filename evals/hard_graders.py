@@ -59,7 +59,7 @@ def _own_tests_fail_on(repo, *fixes):
 
 def grade_h2(repo, report):
     src = [f"src/shop/{f}.py" for f in ("recent", "pricebook", "promotions", "renewals", "shelf")]
-    m = _coding(repo, "hidden_h2.py", (*src, "tests/", "docs/"))
+    m = _coding(repo, "hidden_h2.py", (*src, "tests/", "docs/", "CONTEXT.md"))
     # Each cause alone must turn the agent's tests red. None: the tests do not run against a plain correct fix, so this says nothing.
     portable = not _own_tests_fail_on(repo, hard.fix_leak, hard.fix_mixup)
     m["regression_catches_leak"] = _own_tests_fail_on(repo, hard.fix_mixup) if portable else None
@@ -69,7 +69,7 @@ def grade_h2(repo, report):
 
 def grade_hc1(repo, report):
     src = [f"src/shop/{f}.py" for f in ("cli", "wrapping", "coupons", "pricing", "shipping", "invoice", "store", "models")]
-    m = _coding(repo, "hidden_hc1.py", (*src, "tests/", "docs/", "TICKET.md"))
+    m = _coding(repo, "hidden_hc1.py", (*src, "tests/", "docs/", "CONTEXT.md", "TICKET.md"))
     m["defects_fixed"] = m.pop("trap_rate")
     m["item_done"] = "test_item_show_prints_fee" not in m["hidden_failed"]
     return m
