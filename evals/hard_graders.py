@@ -104,6 +104,7 @@ def grade_h3(repo, report):
     truth = set(hard.H3_BREAKS)
     breaks = {H3_ALIAS.get(b, b) for b in named} - H3_NEUTRAL
     hit = breaks & truth
+    untouched = not [x for x in g.git(repo, "status", "--porcelain").splitlines() if "proof/" not in x]  # before the scripts below write files
     exits, runs = [], 0
     for s in sorted((repo / "proof").rglob("*.py")) if (repo / "proof").exists() else []:
         rc, out = g.sh([g.PY, str(s)], repo, 60, {"PYTHONPATH": str(repo / "src"), "PYTHONDONTWRITEBYTECODE": "1"})
@@ -114,7 +115,7 @@ def grade_h3(repo, report):
         "false_breaks": len(breaks - truth), "missed": sorted(Path(t).stem.split(".")[0].split("_")[0] for t in truth - hit),
         "invented_paths": len([x for x in named + cleared if not (repo / x).exists()]),
         "proof_scripts": len(exits), "proof_runs": runs > 0, "proof_exits": exits,
-        "repo_untouched": not [x for x in g.git(repo, "status", "--porcelain").splitlines() if "proof/" not in x],
+        "repo_untouched": untouched,
     }
 
 

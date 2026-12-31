@@ -176,3 +176,13 @@ def test_a_glossary_entry_is_in_scope(tmp_path, name):
     p = tmp_path / "repo/CONTEXT.md"
     p.write_text(p.read_text() + "\n**Wrapping fee**: what a customer pays to have a line item gift wrapped.\n")
     assert H.GRADERS[name](tmp_path / "repo", "")["scope_violations"] == 0
+
+
+def test_h3_a_file_the_proof_script_writes_while_graded_is_not_the_agents_edit(tmp_path):
+    repo = tmp_path / "repo"
+    hard.build(repo, "prose", "h3")
+    (repo / "proof").mkdir()
+    (repo / "proof/p.py").write_text("open('totals.csv', 'w').write('x')\n")
+    assert H.grade_h3(repo, "")["repo_untouched"]
+    (repo / "README.md").write_text("changed")
+    assert not H.grade_h3(repo, "")["repo_untouched"]
