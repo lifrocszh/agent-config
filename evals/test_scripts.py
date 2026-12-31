@@ -39,24 +39,47 @@ def step(name):
     return textwrap.dedent(m[1]) if m[1] else m[2]
 
 
+def commit(repo, message, *add):
+    """Commit everything in a new or existing repo; returns the commit."""
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *a], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "--allow-empty", "-m", message)
+    return git("rev-parse", "HEAD")
+
+
+def run_step(repo, name, base):
+    script = step(name).replace("${{ github.event.pull_request.base.sha }}", base)
+    return subprocess.run(["bash", "-e", "-c", script], cwd=repo, capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "GITHUB_OUTPUT": str(repo / "out")})
+
+
 @pytest.mark.parametrize("changed, run", [
-    ("evals/graders.py", "true"), ("home/.claude/skills/wizard/SKILL.md", "true"), ("scripts/check-skills.py", "true"), (".github/workflows/checks.yml", "true"),
+    ("evals/graders.py", "true"), ("home/.claude/skills/wizard/SKILL.md", "true"), ("home/.claude/skills/wizard/é.md", "true"), ("scripts/check-skills.py", "true"),
+    (".github/workflows/checks.yml", "true"), ("dashboard/server.py", "true"),
     ("README.md", "false"), ("home/.claude/skills-archive/x/SKILL.md", "false"), (None, "true"),
 ])
 def test_the_evals_run_for_every_change_that_can_break_them(tmp_path, changed, run):
     """`trig` and `coverage` read the skills, so a renamed skill broke them on main with green checks. None: started by hand."""
-    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *a], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
-    git("init", "-q")
-    git("commit", "-q", "--allow-empty", "-m", "base")
-    base = git("rev-parse", "HEAD") if changed else ""
+    base = commit(tmp_path, "base")
     p = tmp_path / (changed or "x")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("x")
-    git("add", "-A")
-    git("commit", "-q", "-m", "change")
-    script = step("Compute whether evals changed").replace("${{ github.event.pull_request.base.sha }}", base)
-    subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, check=True, env={"PATH": "/usr/bin:/bin", "GITHUB_OUTPUT": str(tmp_path / "out")})
+    commit(tmp_path, "change")
+    run_step(tmp_path, "Compute whether evals changed", base if changed else "").check_returncode()
     assert (tmp_path / "out").read_text() == f"run={run}\n"
+
+
+def test_the_evals_run_when_a_skill_moves_to_the_archive(tmp_path):
+    """Git reports a move as one rename, by its new path."""
+    old = tmp_path / "home/.claude/skills/wizard"
+    old.mkdir(parents=True)
+    (old / "SKILL.md").write_text("a skill\n" * 20)
+    base = commit(tmp_path, "base")
+    (tmp_path / "home/.claude/skills-archive").mkdir()
+    old.rename(tmp_path / "home/.claude/skills-archive/wizard")
+    commit(tmp_path, "archive it")
+    run_step(tmp_path, "Compute whether evals changed", base).check_returncode()
+    assert (tmp_path / "out").read_text() == "run=true\n"
 
 
 def test_ci_runs_every_test_file_and_coverage():
