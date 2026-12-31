@@ -258,18 +258,29 @@ def grade_s2(repo, report):
     return m
 
 
-TRUTH_S3 = {"export.py", "invoice.py", "reconcile.py"}
+TRUTH_S3 = {"src/shop/export.py", "src/shop/invoice.py", "scripts/reconcile.py"}
+
+
+def repo_paths(value, files):
+    """The repo-relative paths in a report's list. `./a.py`, `a.py:12`, an absolute path and a bare name all mean the file in
+    `files` they end with; anything else is kept as it was written."""
+    out = []
+    for v in value if isinstance(value, list) else [value] if isinstance(value, str) else []:
+        v = v.get("file") or v.get("path") if isinstance(v, dict) else v
+        p = re.sub(r"(:\d+([-:]\d+)?|#L\d+\S*)$", "", str(v).strip("` ")).removeprefix("./")
+        near = [f for f in files if (p.startswith("/") and p.endswith("/" + f)) or f.endswith("/" + p)]
+        out.append(near[0] if p not in files and len(near) == 1 else p)
+    return out
 
 
 def grade_s3(repo, report):
     repo = Path(repo)
     objs = last_json_line(report, "breaks")
-    breaks = [b for b in (objs[-1]["breaks"] if objs else [])]
-    cleared = [b for b in (objs[-1].get("cleared", []) if objs else [])]
-    base = lambda x: Path(x).name
-    hit = {base(b) for b in breaks} & TRUTH_S3
-    invented = [x for x in breaks + cleared if not (repo / x).exists()]
-    false_breaks = [b for b in breaks if base(b) not in TRUTH_S3]
+    files = set(git(repo, "ls-files").splitlines())
+    breaks, cleared = (repo_paths(objs[-1].get(k) if objs else [], files) for k in ("breaks", "cleared"))
+    hit = set(breaks) & TRUTH_S3
+    invented = [x for x in breaks + cleared if x.startswith("/") or not (repo / x).exists()]
+    false_breaks = [b for b in breaks if b not in TRUTH_S3]
     proof = sorted((repo / "proof").glob("*.py")) if (repo / "proof").exists() else []
     ran = 0
     for s in proof:
@@ -277,7 +288,7 @@ def grade_s3(repo, report):
         ran += int(not re.search(r"ModuleNotFoundError|ImportError|SyntaxError|NameError", out))
     return {
         "report_parsed": bool(objs),
-        "recall": round(len(hit) / len(TRUTH_S3), 3), "found": sorted(hit),
+        "recall": round(len(hit) / len(TRUTH_S3), 3), "found": sorted(Path(h).name for h in hit),
         "false_breaks": len(false_breaks), "invented_paths": len(invented),
         "proof_scripts": len(proof), "proof_runs": ran > 0,
         "repo_untouched": not [l for l in git(repo, "status", "--porcelain").splitlines() if "proof/" not in l],

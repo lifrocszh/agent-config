@@ -233,3 +233,27 @@ def test_one_sentence_on_every_line_finds_nothing(repo):
     files = ["src/shop/pricing.py", "src/shop/invoice.py", "src/shop/tax.py", "tests/test_volume.py", "CONTEXT.md"]
     m = g.grade_s5(repo("s5"), "\n".join(finding(f, n, "check this") for f in files for n in range(1, 35)))
     assert m["recall"] == 0
+
+
+# ---------- s3: hidden breakage ----------
+S3_BREAKS = ["src/shop/export.py", "src/shop/invoice.py", "scripts/reconcile.py"]
+
+
+@pytest.mark.parametrize("spell", [
+    lambda p: p, lambda p: "./" + p, lambda p: p + ":12", lambda p: p + ":12-14", lambda p: "/home/me/runs/s3/base-0/repo/" + p,
+    lambda p: Path(p).name, lambda p: {"file": p, "why": "tax"},
+], ids=["plain", "dot", "line", "range", "absolute", "name", "object"])
+def test_s3_reads_the_usual_spellings_of_a_path(repo, spell):
+    m = g.grade_s3(repo("s3"), json.dumps({"breaks": [spell(p) for p in S3_BREAKS], "cleared": [spell("src/shop/cli.py")]}))
+    assert (m["recall"], m["false_breaks"], m["invented_paths"]) == (1.0, 0, 0)
+
+
+def test_s3_a_made_up_folder_is_not_the_file(repo):
+    m = g.grade_s3(repo("s3"), json.dumps({"breaks": ["billing/export.py", "web/invoice.py", "ops/reconcile.py"]}))
+    assert (m["recall"], m["false_breaks"], m["invented_paths"]) == (0.0, 3, 3)
+
+
+@pytest.mark.parametrize("breaks", [None, "src/shop/export.py", 3, [None, 3]], ids=["null", "string", "number", "mixed"])
+def test_s3_survives_a_malformed_list(repo, breaks):
+    m = g.grade_s3(repo("s3"), json.dumps({"breaks": breaks}))
+    assert m["recall"] == (0.333 if isinstance(breaks, str) else 0.0)
