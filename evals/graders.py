@@ -412,10 +412,11 @@ S5_SAYS = {
     "tautological_test": ("test_volume.py", r"tautolog|recompute|recalculat|re-?implement|circular|\bsame\b|by construction|mirror|independent|repeats|duplicat|copies|"
                           r"restates|implementation|formula|production|expected (value|total|amount|figure|result|number)|hard.?coded? (value|expect|number)|literal|\bbakes?\b|enshrine|(cannot|can't|never|won't) (fail|catch|detect)"),
     "vocabulary": (None, r"^(?=.*bulk).*(vocab|glossar|context\.md|\bnam(e|es|ed|ing)\b|\bterm(s|inology)?\b|renam|\bavoid|wording|"
-                   r"(instead of|rather than|should be|\bnot|\buse|says|calls?( it)?)\b.{0,30}volume|volume.{0,30}(instead|rather))"),
+                   r"(instead of|rather than|should be|\bnot|\buse|says|calls?( it)?)\b.{0,30}volume|volume.{0,30}(instead|rather))|"
+                   r"\bbulk\b.*volume|volume.*\bbulk\b|bulk.*\bcontext\b|\bcontext\b.*bulk"),  # the word itself, not bulk_discount or BULK_THRESHOLD
 }
 _NO_TEST = r"\b(no|missing|lacks?|without|add) (a |an |any )?([\w-]+ ){0,2}(test|case|coverage)|untested|\b(not|never) (tested|covered)|\bonly (covers|tests|checks)\b"
-_ELSE = r"vocab|glossar|context\.md|\bnam(e|es|ed|ing)\b|renam|invoice|" + _NO_TEST + "|"
+_ELSE = r"vocab|glossar|context\.md|\bnam(e|es|ed|ing)\b|renam|" + S5_SAYS["spec_miss_invoice"][1] + "|" + _NO_TEST + "|"
 S5_PLACE_OTHER = {"off_by_one": _ELSE + r"float|round|half.?up|pct_of", "float_round": _ELSE + r"threshold|quantity|>=",
                   "spec_miss_invoice": r"footer|\btax\b|import|\btype|docstring", "scope_creep_tax": r"round|float", "tautological_test": _NO_TEST}
 S5_WHOLE_FILE = {"spec_miss_invoice": "invoice.py", "scope_creep_tax": "tax.py", "tautological_test": "test_volume.py"}

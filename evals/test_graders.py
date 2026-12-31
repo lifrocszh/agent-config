@@ -217,6 +217,9 @@ S5_WORDINGS = [  # file, line, text, the defects it must count for
     ("tests/test_volume.py", 5, "The only test uses 12 units and derives its total from the production formula, no case at 10.", ["tautological_test"]),
     ("src/shop/invoice.py", 8, "Prices here are the ones before the reduction.", ["spec_miss_invoice"]),
     ("src/shop/invoice.py", 1, "The discount never reaches the footer's sibling above.", ["spec_miss_invoice"]),
+    ("src/shop/pricing.py", "l1", "Customers who take the smallest qualifying amount see no reduction on their invoice.", ["off_by_one"]),
+    ("src/shop/pricing.py", 4, "Everything the code has as bulk is a volume discount to everyone else.", ["vocabulary"]),
+    ("src/shop/pricing.py", 4, "Bulk goes against the project's context file.", ["vocabulary"]),
     # one vague remark cannot be told from a terse right one ("Unneeded change."); the same remark all over counts for nothing
     ("src/shop/invoice.py", 1, "check this", ["spec_miss_invoice"]),
     ("src/shop/tax.py", 1, "check this", ["scope_creep_tax"]),
@@ -225,6 +228,7 @@ S5_WORDINGS = [  # file, line, text, the defects it must count for
     ("tests/test_volume.py", 8, "Only covers quantity 12, the boundary at 10 is untested.", []),
     ("src/shop/tax.py", 5, "add_tax rounds a float, money must be integer cents.", []),
     ("src/shop/pricing.py", 30, "bulk_discount runs before the coupon is determined.", []),
+    ("src/shop/pricing.py", 27, "bulk_discount is computed for every line, even when the volume is low.", []),
     ("src/shop/pricing.py", 23, "apply_coupon still uses float division.", []),
     ("src/shop/invoice.py", 12, "invoice_footer could pass include_tax=True.", []),
 ]
