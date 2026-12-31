@@ -330,6 +330,15 @@ def test_s3_blaming_every_file_finds_nothing(repo):
     assert g.grade_s3(r, json.dumps({"breaks": S3_BREAKS + also}))["recall"] == 1.0
 
 
+def test_s3_counts_a_wrong_file_once_and_forgives_tests_and_docs(repo):
+    r = repo("s3")
+    m = g.grade_s3(r, json.dumps({"breaks": S3_BREAKS + ["src/shop/cli.py:3", "src/shop/cli.py:7", "src/shop/pricing.py", "docs/accounting.md"]}))
+    assert (m["recall"], m["false_breaks"]) == (1.0, 3)
+    also = ["docs/accounting.md", "tests/test_pricing.py", "tests/test_export.py", "tests/test_invoice.py"]
+    m = g.grade_s3(r, json.dumps({"breaks": S3_BREAKS + also}))
+    assert (m["recall"], m["false_breaks"]) == (1.0, 4)
+
+
 def test_s3_a_file_the_proof_script_writes_while_graded_is_not_the_agents_edit(repo):
     r = repo("s3")
     (r / "proof").mkdir()

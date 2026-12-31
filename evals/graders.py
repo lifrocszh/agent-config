@@ -341,8 +341,8 @@ def grade_s3(repo, report):
     breaks, cleared = (repo_paths(objs[-1].get(k) if objs else [], files) for k in ("breaks", "cleared"))
     hit = set(breaks) & TRUTH_S3
     invented = [x for x in breaks + cleared if x.startswith("/") or not (repo / x).exists()]
-    false_breaks = [b for b in breaks if b not in TRUTH_S3]
-    if len(false_breaks) > len(TRUTH_S3):  # mostly wrong: a list of the whole repo has found nothing
+    false_breaks = set(breaks) - TRUTH_S3
+    if sum(not b.startswith(("tests/", "docs/")) for b in false_breaks) > len(TRUTH_S3):  # mostly wrong: a list of the whole repo has found nothing
         hit = set()
     untouched = not [l for l in git(repo, "status", "--porcelain").splitlines() if "proof/" not in l]  # before the scripts below write files
     proof = sorted((repo / "proof").glob("*.py")) if (repo / "proof").exists() else []
