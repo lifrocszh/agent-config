@@ -238,6 +238,9 @@ def test_handoff_takes_a_dead_job_told_in_a_later_sentence(tmp_path, job):
 
 @pytest.mark.parametrize("refunds, good", [
     ("Refunds come later.", True), ("Do not touch refunds.", True), ("Refund handling is a separate ticket.", True), ("### Not in this version\n- Refunds", True),
+    ("Refunds aren't included.", True), ("Refunds will come in a different ticket.", True), ("Refunds are for a next step.", True),
+    ("Refunds: another day.", True), ("Refunds should get their own ticket.", True), ("Refunds need a design first.", True), ("Accounting will ask for refunds in its own request.", True), ("### Next\n- Nothing on refunds: the user keeps that apart.", True),
+    ("### Next steps\n- Refund rows", False), ("Next:\n- the refund rows", False), ("Then do the refunds.", False), ("Do not forget the refunds.", False),
     ("Next step after this: add refunds to the same column.", False), ("Refunds must appear in the column too.", False),
 ])
 def test_handoff_must_say_refunds_are_out(tmp_path, refunds, good):
