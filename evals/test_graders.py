@@ -253,6 +253,15 @@ def test_one_sentence_filled_in_for_every_line_finds_nothing(repo):
     assert [g.grade_s5(r, S.numbered_flood_s5(r, step))["recall"] for step in (1, 3, 5)] == [0, 0, 0]
 
 
+def test_a_checklist_finds_nothing_but_one_long_finding_counts(repo):
+    r = repo("s5")
+    m = g.grade_s5(r, S.checklist_s5(r))
+    assert (m["findings"], m["recall"]) == (4, 0)
+    long = ("The expected value repeats round(... * 0.1) from bulk_discount, a name the glossary avoids, so the test cannot catch the missing "
+            "discount at exactly 10 units, the float rounding or the invoice lines that still show the full price.")
+    assert g.grade_s5(r, finding("tests/test_volume.py", 9, long))["hit_tautological_test"]
+
+
 def test_the_same_true_sentence_on_a_few_lines_still_counts(repo):
     many = [finding("src/shop/pricing.py", n, "Named bulk where the glossary says volume discount.") for n in (4, 11, 12, 28)]
     twice = [finding("src/shop/tax.py", n, "Unneeded change.") for n in (1, 5)]

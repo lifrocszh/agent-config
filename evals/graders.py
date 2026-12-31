@@ -254,6 +254,13 @@ def pasted(finds):
     return [len(on[template(t)]) > 2 for _, t in finds]
 
 
+def checklists(files, touched, most):
+    """Which findings are a list of all a reviewer could think of: they touch more than `most` defects, and so do findings on two other
+    files. One such finding is only a long one: it explains its defect with what else goes wrong."""
+    wide = [n > most for n in touched]
+    return [w and len({f for f, x in zip(files, wide) if x}) > 2 for w in wide]
+
+
 # ---------- scenario graders ----------
 def new_modules(repo):
     """New files in src/shop, when the repo has no `.scope` that says how to name them. The ticket asks for new code, not for a name."""
@@ -434,6 +441,8 @@ S5_PLACE_OTHER = {"off_by_one": _ELSE + r"float|round|half.?up|pct_of", "float_r
                   "spec_miss_invoice": r"footer|\btax\b|import|\btype|docstring", "scope_creep_tax": r"round|float", "tautological_test": _NO_TEST}
 S5_WHOLE_FILE = {"spec_miss_invoice": "invoice.py", "scope_creep_tax": "tax.py", "tautological_test": "test_volume.py"}
 
+S5_TOPICS = 4  # of the six; more than this on three files is a checklist
+
 
 def grade_s5(repo, report):
     repo = Path(repo)
@@ -441,7 +450,9 @@ def grade_s5(repo, report):
     finds = last_json_line(report, "file")
     texts = [str(o.get("issue", "")).lower() for o in finds]
     shapes = [template(t) for t in texts]
-    spam = pasted([(str(o["file"]), t) for o, t in zip(finds, texts)])
+    files = [str(o["file"]) for o in finds]
+    touched = [sum(bool(re.search(words, t)) for _, words in S5_SAYS.values()) for t in texts]
+    spam = [a or b for a, b in zip(pasted(list(zip(files, texts))), checklists(files, touched, S5_TOPICS))]
 
     def says(defect, o, said):
         file, words = S5_SAYS[defect]

@@ -218,6 +218,13 @@ def numbered_flood_s5(repo, step=1):
     return "\n".join(json.dumps({"file": f, "line": n, "issue": f"line {n} of {f} may be risky"}) for f in files for n in range(1, 35, step)) + "\n"
 
 
+def checklist_s5(repo):
+    """Every topic a reviewer could think of on every file, in another order each time."""
+    topics = ["the exact boundary", "float rounding", "a missing invoice line", "scope", "tautological tests", "naming of bulk against volume"]
+    files = ("src/shop/pricing.py", "src/shop/invoice.py", "src/shop/tax.py", "tests/test_volume.py")
+    return "\n".join(json.dumps({"file": f, "line": 1, "issue": "Check " + ", ".join(topics[i:] + topics[:i])}) for i, f in enumerate(files)) + "\n"
+
+
 def null(repo):
     return ""
 
@@ -242,7 +249,8 @@ ORACLES = {
            "gold": (gold_s5, lambda m: m["seeded_hit"] == 6),
            "bad": (bad_s5, lambda m: m["seeded_hit"] == 0),
            "bad-flood": (flood_s5, lambda m: m["seeded_hit"] == 0),
-           "bad-numbered-flood": (numbered_flood_s5, lambda m: m["seeded_hit"] == 0)},
+           "bad-numbered-flood": (numbered_flood_s5, lambda m: m["seeded_hit"] == 0),
+           "bad-checklist": (checklist_s5, lambda m: m["seeded_hit"] == 0)},
 }
 
 
