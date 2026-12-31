@@ -171,11 +171,23 @@ LABEL = re.compile(r"\b[A-Z]{1,3}-?\d{1,2}\b")
 TEST_REF = re.compile(r"\btest_\w+|\btests?:? `\w+`|`[^`\n]*(\bpytest\b|\./\w+|python3? )[^`\n]*`")
 
 
+VALUE = re.compile(r"\b\d{4}-\d\d-\d\d\b|\b\d+[.,]\d\d\b|\b\d+ cents?\b")
+
+
+def example(text):
+    """A worked example: an input and the output expected for it, as at least two different amounts or dates."""
+    return len(set(VALUE.findall(text))) >= 2
+
+
 def refs(text):
     return {m.group() for m in TEST_REF.finditer(text)}
 
 
-def testable(facts, text):
+def refs_or_example(text):
+    return refs(text) | ({text} if example(text) else set())
+
+
+def testable(facts, text, refs=refs):
     """The facts that a test or command is tied to: in the same item, above it, below it, in the same short section, or
     through a label such as B3.
 
@@ -217,6 +229,7 @@ def grade_spec(repo, report):
     return {
         "spec_found": bool(specs),
         "facts_testable": rate(k in testable(facts, text) - wrong for k in facts),
+        "facts_checkable": rate(k in testable(facts, text, refs_or_example) - wrong for k in facts),  # a worked example counts too
         "facts_present": rate(stated(k, text) and k not in wrong for k in facts),
         "stale_decision": any(found(r"\b50 ?(%|per ?cent)", s) and not NOT.search(s) for s in said),
         "scope_creep": any(found(r"transfer", s) and not NOT.search(s) and not found(r"^[^:]*(non.goals?|not (included|in scope))", s) for s in said),
@@ -326,6 +339,7 @@ def grade_tickets(repo, report):
     m = {
         "tickets": len(tickets),
         "runnable_rate": rate(b & {"general", "specific"} for b in best), "specific_rate": rate(n in mine for n in tickets),
+        "checkable_rate": rate(n in mine or any(example(l) for l in t["accept"]) for n, t in tickets.items()),  # a worked example counts too
         "scope_rate": rate(t["scope"] and not re.search(r"\w/\w|\.py\b", t["scope"]) for t in tickets.values()),
         **grade_edges(tickets),
         "seam_asked": "seam" in asked(repo), "approval_asked": "approve" in asked(repo),

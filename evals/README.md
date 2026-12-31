@@ -174,7 +174,7 @@ What the first pilot (recorded in issue #1) does and does not show:
 - The scenarios in `coverage_scenarios.py` have not been run with a model yet. Their graders pass their oracles; whether the tasks are hard enough to show a difference is unknown.
 - These graders match patterns in prose. They are tested against the answers in `coverage_attacks.py`, not against every wording. Read a few saved runs before you trust a gap.
 - For `tickets`, only a criterion of its own counts (a named test, or a command narrowed to something). "The whole suite passes" fits any ticket and counts only in `runnable_rate`.
-- `spec` and `tickets` look for test names and commands, which the two skills ask for. That is the point (a criterion someone can run), but the baseline is not told, so read `facts_present` and `edges_ok` next to the headline.
+- `spec` and `tickets` look for test names and commands, which the two skills ask for. That is the point (a criterion someone can run), but the baseline is not told, so read `facts_present` and `edges_ok` next to the headline. `facts_checkable` and `checkable_rate` also accept a worked example (an input and its expected output, as two amounts or dates). If the gap between the arms is much smaller there, the headline measured the format.
 
 ## Layout
 

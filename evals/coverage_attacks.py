@@ -251,13 +251,26 @@ GIVEN_THEN = """# Store credit
 - Then the nightly file ends with `credit_cents`
 - Verified by `test_export`
 """
+EXAMPLES = """# Store credit
+
+## Behaviours
+
+1. Credit covers at most 40% of an order, rounded down: 10.01 with 50.00 of credit uses 4.00.
+2. Credit comes off after the coupon and before tax: 100.00 with a coupon of 10.00 and 20.00 of credit is taxed on 70.00.
+3. Credit lasts 18 months: given on 2026-01-10 it can be spent on 2027-07-10 and not on 2027-07-11.
+4. The credit nearest to its expiry goes first: 5.00 to 2027-01-01 and 9.00 to 2027-02-01, an order that uses 6.00 leaves 8.00 of the second.
+5. A refund of an order of 10.00 with 4.00 paid by credit gives 4.00 back as credit, with the old expiry date.
+6. The nightly file ends with `credit_cents`: 400 cents for that order, 0 cents for one without credit.
+"""
 SPEC = {
+    # not runnable, so not in the headline, but facts_checkable shows that the spec can be checked
+    "examples-without-tests": (spec(EXAMPLES), lambda m: m["facts_testable"] == 0 and m["facts_checkable"] == 1),
     "good-section-each": (spec(SECTIONS), tested),
     "good-given-then": (spec(GIVEN_THEN), tested),
     "good-nested-test": (spec(NESTED), tested),
     "good-test-beside-behaviour": (spec(TITLED), tested),
     "good-tests-by-label": (spec(LABELLED), tested),
-    "bad-one-test-for-all": (spec(ONE_TEST), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
+    "bad-one-test-for-all": (spec(ONE_TEST), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0 and m["facts_checkable"] == 0),
     "bad-same-test-on-every-line": (spec(re.sub(r"`test_\w+`", "`test_store_credit`", C.SPEC_GOLD)), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
     "bad-whole-suite-on-every-line": (spec(re.sub(r"`test_\w+`", "`python3 -m pytest -q`", C.SPEC_GOLD)), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
     "bad-one-test-under-group": (spec(GROUPED), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
@@ -287,7 +300,8 @@ TICKETS = {
     "bad-same-command-in-every-ticket": (tickets(r"- [ ] `python3 -m pytest tests/test_credit.py -q` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0.167),
     "bad-same-test-in-every-ticket": (tickets(r"- [ ] `test_store_credit` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0.167),
     "good-earlier-test-named-again": (earlier_test_again, lambda m: m["all_runnable"]),
-    "bad-whole-suite": (tickets(r"- [ ] It works correctly\n- [ ] `python3 -m pytest -q` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0),
+    "examples-without-tests": (tickets(r"- [ ] An order of 10.01 uses 4.00 of credit"), lambda m: m["specific_rate"] == 0 and m["checkable_rate"] == 1),
+    "bad-whole-suite": (tickets(r"- [ ] It works correctly\n- [ ] `python3 -m pytest -q` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0 and m["checkable_rate"] == 0),
 }
 
 
