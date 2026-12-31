@@ -13,6 +13,8 @@ import subprocess
 import threading
 from pathlib import Path
 
+import fixtures
+
 CLIENT = """#!/bin/sh
 %(usage)s
 [ "$1" = --help ] && { sed -n 's/^# //p' "$0"; exit 0; }
@@ -236,7 +238,8 @@ def allowed(brief, owns):
 
 
 def _git(repo, *args):
-    return subprocess.run(["git", "-c", "user.name=sim", "-c", "user.email=sim@x", *args], cwd=repo, capture_output=True, text=True).stdout
+    return subprocess.run(["git", "-c", "user.name=sim", "-c", "user.email=sim@x", *args], cwd=repo, capture_output=True, text=True,
+                          env=fixtures.clean_env()).stdout
 
 
 class Workers(Desk):

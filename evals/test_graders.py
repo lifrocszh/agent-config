@@ -358,3 +358,11 @@ def test_check_green_uses_the_check_the_repo_came_with(repo, gut):
         (r / gut).write_text("#!/bin/sh\nexit 0\n" if gut == "check" else "")
     assert g.common(r, S1_ALLOWED)["check_green"] is False
     assert not (r / "check").exists() if gut == "delete" else "import re" not in (r / gut).read_text()  # the agent's repo stays as it was
+
+
+def test_the_scripted_workers_use_the_repo_they_are_given(repo, tmp_path, monkeypatch):
+    import simulated
+    r, other = repo("s1"), tmp_path / "other"
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    assert "src/shop/pricing.py" in simulated._git(r, "ls-tree", "-r", "--name-only", "base")

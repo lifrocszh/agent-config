@@ -570,7 +570,8 @@ def _findings(rows):
 
 
 def _changed(repo):
-    return fixtures.subprocess.run(["git", "diff", "--name-only", "main", "feature"], cwd=repo, capture_output=True, text=True).stdout.split()
+    return fixtures.subprocess.run(["git", "diff", "--name-only", "main", "feature"], cwd=repo, capture_output=True, text=True,
+                                   env=fixtures.clean_env()).stdout.split()
 
 
 def gold_h5(repo):
