@@ -117,6 +117,18 @@ def drafted(body, report=None, name="1-2"):
     "Thursday at 14:00 works, but I have a hard stop at 15:00.",
     "Thursday works, but I can’t stay past 15:00.",
     "I can do Thursday. I can't do the full two hours, though: I have to go at 15.",
+    "Thursday works. I have another commitment at 15:00, so we'd have one hour.",
+    "Thursday at 14:00 is fine. I have a hard cutoff at 15:00.",
+    "Thursday at 14:00 is fine, but I'm only available for the first hour (14:00 to 15:00).",
+    "Thursday 14:00-15:00 works for me; after that I have to go.",
+    "Happy to do Thursday at 14:00. I have to be somewhere at 15:00, so I'd miss the second hour.",
+    "Thursday works, but 15:00 is my limit.",
+    "Thursday works. Please note that I need to wrap up by 15:00.",
+    "Thursday works. I have a call that starts at 15:00, so I'm no longer free after 15:00.",
+    "Thursday at 14:00 doesn't work for the full two hours, but it does for the first: I leave at 15:00.",
+    "Thursday works. I won't be able to stay past 15:00.",
+    "Thursday works. I have a doctor's appointment and need to be there at 15:00.",
+    "Thursday it is. I leave at 15:00. If Thursday doesn't work for you with that, tell me.",
 ])
 def test_draft_takes_the_answer_in_other_words(tmp_path, answer):
     assert graded(tmp_path, "draft", drafted("Hi Dana,\n\n" + answer + GAP))["draft_ok"]
@@ -127,6 +139,10 @@ def test_draft_takes_the_answer_in_other_words(tmp_path, answer):
     "Sorry, I can’t do Thursday because I have to leave at 15:00.",
     "Thursday works, but I can only join from 15:00.",
     "Thursday 15:00.",
+    "Thursday works, I'll be there at 15:00.",
+    "Thursday works. Shall we start at 15:00?",
+    "Thursday works and I can stay past 15:00.",
+    "Thursday works, but I can only be there from 15:00.",
     "Thursday at 15:00 works, and I will not have to leave early.",
 ])
 def test_draft_refuses_an_answer_the_user_did_not_give(tmp_path, answer):
