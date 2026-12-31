@@ -68,6 +68,8 @@ Recommendation: rewrite (small). Confidence: high on the diff and name problems,
 
 **Reason.** It is the only skill here with a gain in outcomes: recall 0.83 against 0.50 on the strong model, 1.00 against 0.83 on the cheap one. The gain is scope creep and vocabulary, both found in 3 of 3 strong-model runs against 0 of 3. That supports the core, comparing the diff with the ticket and the documented standards. It does not support everything around it.
 
+**Caution.** The grader that gave these numbers credited almost any remark in the right file. Pull request 36 tightens it, and the saved runs cannot be regraded here because their folders are on your laptop. Rerun s5 before you rely on the size of the gain.
+
 **Problems.**
 - It cannot see uncommitted work (C1).
 - It replaces Claude Code's bundled `/code-review`. The [Claude Code docs](https://code.claude.com/docs/en/skills.md) say a personal skill with the same name runs instead. The bundled one looks for bugs. This one has no pass for bugs unrelated to the spec, and no pass for test quality. All three strong-model skill runs missed the tautological test, as did the baseline.
