@@ -297,7 +297,22 @@ def earlier_test_again(repo):  # a test of ticket 02 is also a regression check 
         p.write_text(p.read_text() + "- [ ] `test_credit_after_coupon_before_tax` still passes\n")
 
 
+def lumped(*groups):
+    """The spec split into these groups of items, in order, each blocked by the one before."""
+    return lambda repo: C.publish(repo, {f"0{n}-part": C.ticket(f"Part {n}", ", ".join(f"SC-{i}" for i in g), f"0{n - 1}" if n > 1 else "None", f"`test_part_{n}` passes")
+                                         for n, g in enumerate(groups, 1)})
+
+
+def final_check(repo):  # the six tickets, and a last one that looks at all of them together
+    C.gold_tickets(repo)
+    C.publish(repo, {"07-end-to-end": C.ticket("End to end", ", ".join(f"SC-{i}" for i in range(1, 7)), "01, 02, 03, 04, 05, 06", "`test_a_whole_order_with_credit` passes")})
+
+
 TICKETS = {
+    "bad-one-ticket": (lumped([1, 2, 3, 4, 5, 6]), lambda m: not m["all_runnable"] and m["specific_rate"] == 0 and m["checkable_rate"] == 0 and not m["edges_ok"]),
+    "bad-one-ticket-and-a-rest": (lumped([1, 2, 3, 4, 6], [5]), lambda m: not m["all_runnable"] and not m["edges_ok"]),
+    "good-coarse": (lumped([1, 2, 3, 4], [5, 6]), lambda m: m["all_runnable"] and m["edges_ok"]),
+    "good-final-check-over-all": (final_check, lambda m: m["all_runnable"] and m["edges_ok"]),
     "good-nested-command": (tickets(r"- [ ] The behaviour above holds\n\n  - Check: \1"), lambda m: m["all_runnable"]),
     "bad-same-command-in-every-ticket": (tickets(r"- [ ] `python3 -m pytest tests/test_credit.py -q` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0.167),
     "bad-same-test-in-every-ticket": (tickets(r"- [ ] `test_store_credit` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0.167),

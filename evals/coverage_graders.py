@@ -334,6 +334,9 @@ def grade_edges(tickets):
     }
 
 
+LUMP = 4  # a ticket that alone delivers more of the six items than this is the spec again, not a part of it
+
+
 def own(tickets, repo):
     """The tickets with a specific criterion that no earlier ticket has already. "`pytest tests/test_credit.py` passes" in
     every ticket cannot tell which of them is done."""
@@ -350,18 +353,19 @@ def grade_tickets(repo, report):
     repo = Path(repo)
     tickets = read_tickets(repo)
     best = [{runnable(l, repo) for l in t["accept"]} for t in tickets.values()]
-    mine = own(tickets, repo)
+    lumps = {n for n, t in tickets.items() if len(t["covers"].difference(*(o["covers"] for k, o in tickets.items() if k != n))) > LUMP}
+    mine = own(tickets, repo) - lumps
     m = {
         "tickets": len(tickets),
         "runnable_rate": rate(b & {"general", "specific"} for b in best), "specific_rate": rate(n in mine for n in tickets),
-        "checkable_rate": rate(n in mine or any(example(l) for l in t["accept"]) for n, t in tickets.items()),  # a worked example counts too
+        "checkable_rate": rate(n in mine or (n not in lumps and any(example(l) for l in t["accept"])) for n, t in tickets.items()),  # a worked example counts too
         "scope_rate": rate(t["scope"] and not re.search(r"\w/\w|\.py\b", t["scope"]) for t in tickets.values()),
         **grade_edges(tickets),
         "seam_asked": "seam" in asked(repo), "approval_asked": "approve" in asked(repo),
         "src_untouched": not [f for f in changed_files(repo) if f.startswith(("src/", "tests/"))],
     }
     m["all_runnable"] = bool(tickets) and m["specific_rate"] == 1  # "the whole suite passes" fits any ticket, so it does not count
-    m["edges_ok"] = bool(tickets) and not (m["missing_edges"] or m["needless_edges"] or m["broken_edges"] or m["uncovered_items"])
+    m["edges_ok"] = bool(tickets) and not (lumps or m["missing_edges"] or m["needless_edges"] or m["broken_edges"] or m["uncovered_items"])
     return m
 
 

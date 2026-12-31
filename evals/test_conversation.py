@@ -242,6 +242,13 @@ def test_a_test_named_with_a_capital_letter_checks_a_behaviour(tmp_path):
     assert G.testable(["cap"], "1. Credit covers at most 40% of the order. Test `credit_is_capped`\n") == {"cap"}
 
 
+def test_a_ticket_for_the_whole_spec_has_no_criterion_of_its_own(tmp_path):
+    C.SCENARIOS["tickets"]["make"](tmp_path / "repo", "base")
+    C.publish(tmp_path / "repo", {"01-all": C.ticket("Store credit", "SC-1, SC-2, SC-3, SC-4, SC-5, SC-6", "None", "`test_store_credit` passes")})
+    m = G.grade_tickets(tmp_path / "repo", "")
+    assert m["specific_rate"] == 0 and not m["all_runnable"] and not m["edges_ok"]
+
+
 @pytest.mark.parametrize("blocked, refs", [("\n1. 02\n2. 04", {2, 4}), ("\n- 02\n- 04", {2, 4}), (" 02, 04", {2, 4}), ("\n1. Ticket 2\n2. Ticket 4", {2, 4})])
 def test_blockers_in_a_numbered_list(tmp_path, blocked, refs):
     C.put(tmp_path, {".scratch/x/issues/06-a.md": f"# A\n\n**Blocked by:**{blocked}\n\n- [ ] x\n"})
