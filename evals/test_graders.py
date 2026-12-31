@@ -366,3 +366,10 @@ def test_the_scripted_workers_use_the_repo_they_are_given(repo, tmp_path, monkey
     subprocess.run(["git", "init", "-q", str(other)], check=True)
     monkeypatch.setenv("GIT_DIR", str(other / ".git"))
     assert "src/shop/pricing.py" in simulated._git(r, "ls-tree", "-r", "--name-only", "base")
+
+
+@pytest.mark.parametrize("scen, gold", [("s1", S.gold_s1), ("f1", S.gold_f1)])
+def test_the_gold_answer_passes_in_the_bounded_arms_too(repo, scen, gold):  # `validate` builds only the first arm, which is prose
+    r = repo(scen, "bounded")
+    m = g.GRADERS[scen](r, gold(r))
+    assert m["check_green"] and m["hidden_all"] and m["own_tests_pass"] and not m["scope_violations"] and not m["money_violations"]

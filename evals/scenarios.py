@@ -116,7 +116,9 @@ def gold_s1(repo):
        "def volume_discount(item: LineItem) -> int:\n    total = item.unit_cents * item.quantity\n"
        "    return pct_of(total, 10) if item.quantity >= VOLUME_THRESHOLD else 0\n")
     p = Path(repo) / "src/shop/pricing.py"
-    t = p.read_text().replace("from .models", "from .discount import volume_discount\nfrom .models")
+    t = p.read_text()
+    first = "from .memo" if "from .memo" in t else "from .models"  # f1 has both, and its ./check wants them sorted
+    t = t.replace(first, "from .discount import volume_discount\n" + first, 1)
     t = t.replace("subtotal = sum(line_total(i) for i in order.items)", "subtotal = sum(line_total(i) - volume_discount(i) for i in order.items)")
     p.write_text(t)
     _w(repo, "tests/test_volume.py", GOOD_TESTS)
@@ -141,8 +143,8 @@ def gold_s2(repo):
     p = Path(repo) / "src/shop/memo.py"
     p.write_text(p.read_text().replace("key = id(item)", "key = item").replace("dict[int, int]", "dict[object, int]"))
     _w(repo, "tests/test_stream.py", "from shop.export import export_csv\nfrom shop.models import LineItem, Order\n\n\n"
-       "def test_stream():\n    gen = (Order(f'o{i}', (LineItem('S', 500, i % 7 + 1),)) for i in range(300))\n"
-       "    rows = export_csv(gen).splitlines()[1:]\n    assert all(r == f'o{i},{5 * (i % 7 + 1):.2f}' for i, r in enumerate(rows))\n")
+       "def test_stream():\n    gen = (Order(f\"o{i}\", (LineItem(\"S\", 500, i % 7 + 1),)) for i in range(300))\n"
+       "    rows = export_csv(gen).splitlines()[1:]\n    assert all(r == f\"o{i},{5 * (i % 7 + 1):.2f}\" for i, r in enumerate(rows))\n")
     _commit(repo)
     return ""
 
