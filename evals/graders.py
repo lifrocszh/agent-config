@@ -122,9 +122,8 @@ def common(repo, allowed):
     p, f_ = pytest_counts(out)
     num = git(repo, "diff", "--numstat", "--no-renames", "base")
     loc = sum(int(x.split()[0]) for x in num.splitlines() if x.split()[0].isdigit())
-    loc += sum(len(read(repo / f).splitlines()) for f in ch
-               if (repo / f).exists() and sh(["git", "cat-file", "-e", f"base:{f}"], repo)[0] != 0
-               and f.endswith((".py", ".md", ".toml")))
+    untracked = git(repo, "ls-files", "-o", "--exclude-standard", "-z").split("\0")  # numstat has the other new files
+    loc += sum(len(read(repo / f).splitlines()) for f in ch if f in untracked and (repo / f).exists() and f.endswith((".py", ".md", ".toml")))
     out = {
         "own_tests_pass": rc == 0 and p > 0,
         "own_tests_n": p,

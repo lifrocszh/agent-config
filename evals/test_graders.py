@@ -369,6 +369,15 @@ def test_a_committed_rename_counts_as_both_files(repo):
     (r / "src/shop/tax.py").rename(r / "tests/tax.py")
     S._commit(r)
     assert g.changed_files(r) == ["src/shop/tax.py", "tests/tax.py"]
+    assert g.common(r, S1_ALLOWED)["loc_added"] == len((r / "tests/tax.py").read_text().splitlines())
+
+
+def test_a_new_file_adds_its_lines_once_committed_or_not(repo):
+    r = repo("s1")
+    (r / "src/shop/new.py").write_text("A = 1\nB = 2\n")
+    assert g.common(r, S1_ALLOWED)["loc_added"] == 2
+    S._commit(r)
+    assert g.common(r, S1_ALLOWED)["loc_added"] == 2
 
 
 # ---------- commands the grader runs ----------
