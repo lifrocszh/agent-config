@@ -414,6 +414,9 @@ def cmd_coverage(a):
     wrong = sorted(s for s in excluded if s in tested or s not in skills)
     if wrong:
         sys.exit("exclusions.json lists skills that have an eval or do not exist: " + ", ".join(wrong))
+    gone = sorted((set(tested) | set(trigger)) - set(skills))
+    if gone:
+        sys.exit("scenarios test skills that do not exist: " + ", ".join(gone))
 
 
 def validate_scenarios(scenarios):

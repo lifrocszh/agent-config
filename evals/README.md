@@ -107,7 +107,7 @@ Commit the diff on its own and say why. Never refresh just to turn the gate gree
 
 ## Skills without an eval
 
-`exclusions.json` holds the skills for which no code could tell good work from bad, with one reason each. `coverage` prints the reason, and exits 1 if a listed skill has an eval after all or no longer exists. A skill that could be tested but is not yet stays `UNTESTED`; do not exclude it to make the list look finished. A `trigger:` entry shows that opening the skill unasked is tested, not that the skill helps.
+`exclusions.json` holds the skills for which no code could tell good work from bad, with one reason each. `coverage` prints the reason, and exits 1 if a listed skill has an eval after all or no longer exists, or if a scenario or trigger case names a skill that is gone. A skill that could be tested but is not yet stays `UNTESTED`; do not exclude it to make the list look finished. A `trigger:` entry shows that opening the skill unasked is tested, not that the skill helps.
 
 ## Adding an eval for a skill
 

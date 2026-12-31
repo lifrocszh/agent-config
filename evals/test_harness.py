@@ -282,3 +282,14 @@ def test_the_dashboard_hashes_a_skill_the_same_way(tmp_path):
 def test_the_table_counts_scored_runs(tmp_path):
     _, out = gate(tmp_path, rec("base", 5, 0.8), rec("skill", 1, 0.8), rec("skill", 4, None))
     assert "| 5v1 |" in out, out
+
+
+def test_coverage_notices_a_trigger_case_for_a_skill_that_is_gone(tmp_path):
+    """`trig` can only score "not loaded" for a skill that was renamed, and nothing said so."""
+    skills = tmp_path / "skills"
+    shutil.copytree(harness.SKILLS, skills)
+    (skills / "wizard").rename(skills / "wizzard")
+    r = subprocess.run([sys.executable, harness.__file__, "coverage"], capture_output=True, text=True, env=dict(os.environ, EVAL_SKILLS=str(skills)))
+    assert r.returncode == 1 and "wizard" in r.stderr, r.stdout + r.stderr
+    r = subprocess.run([sys.executable, harness.__file__, "coverage"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
