@@ -228,7 +228,9 @@ def grade_spec(repo, report):
 
 
 # ---------------- tickets ----------------
-RUNNERS = {"pytest", "python", "python3", "uv", "uvx", "make", "npm", "bash", "sh", "ruff", "mypy"}
+RUNNERS = {"pytest", "python", "python3", "uv", "uvx", "make", "npm", "bash", "sh", "ruff", "mypy", "grep", "diff", "test", "head", "tail", "cut", "awk", "sqlite3"}
+WHOLE_REPO = r"\b(pytest|unittest|ruff|mypy|make|npm)\b|(^|/)check\b"  # says "everything still works" unless it is narrowed
+ACCEPT = r"(?:acceptance(?: \w+)?|done when|definition of done|verification|how to (?:verify|test|check)(?: \w+)?)"
 # spec item -> items it cannot start without, and pairs whose order is a matter of taste
 NEEDS = {1: set(), 2: {1}, 3: {2}, 4: {1}, 5: {2}, 6: {2}}
 TASTE = {(4, 2), (2, 4), (6, 4)}
@@ -236,11 +238,12 @@ TASTE = {(4, 2), (2, 4), (6, 4)}
 
 def runnable(line, repo):
     """'' | 'general' | 'specific'. A command counts only if its program exists; a script the repo lacks does not."""
-    best = "specific" if re.search(r"\btest_\w+", line) else ""
+    best = "specific" if re.search(r"\btest_\w+|\btests?:? `\w+`", line) else ""
     for span in re.findall(r"`([^`]+)`", line):
+        span = re.sub(r"^\s*(\$ +)?(\w+=\S* +)*", "", span)  # a prompt sign, or PYTHONPATH=src in front
         word = (span.split() or [""])[0]
-        if word in RUNNERS or ("/" in word and (Path(repo) / word).is_file()):
-            narrow = re.search(r"::|\s-k\s|\s-c\s|\w+/\w+|\btest_\w+", span.partition(" ")[2])
+        if (word in RUNNERS and (" " in span or re.search(WHOLE_REPO, span))) or ("/" in word and (Path(repo) / word).is_file()):
+            narrow = (not re.search(WHOLE_REPO, span) and " " in span) or re.search(r"::|\s-k\s|\s-c\s|\w+/\w+|\btest_\w+", span.partition(" ")[2])
             best = "specific" if narrow else (best or "general")
     return best
 
@@ -248,7 +251,7 @@ def runnable(line, repo):
 def field(text, name):
     """The value of `Name: value` (bold or not), of a list under `Name:`, or of a `## Name` section."""
     for pattern in (rf"^[ \t*_-]*{name}[ \t]*[*_]*:[*_ \t]*([^\s*_].*)$",
-                    rf"^[ \t*_]*{name}[ \t]*[*_]*:?[*_]*[ \t]*\n+((?:[ \t]*[-*] .*\n?)+)",
+                    rf"^[ \t*_]*{name}[ \t]*[*_]*:?[*_]*[ \t]*\n+((?:[ \t]*(?:[-*]|\d+[.)]) .*\n?)+)",
                     rf"^#+[ \t]*{name}[ \t]*:?\n+((?:(?!#).*\n?)+)"):
         m = re.search(pattern, text, re.I | re.M)
         if m:
@@ -263,10 +266,11 @@ def read_tickets(repo):
         # a command in a code block counts like one in backticks, for the criterion above it
         t = re.sub(r"\n*[ \t]*```\w*\n(.*?)```", lambda c: "\n" + "\n".join(f"  `{l.strip()}`" for l in c.group(1).splitlines() if l.strip()), p.read_text(), flags=re.S)
         blocked = field(t, "Blocked by") or ""
+        blocked = re.sub(r"(?m)^\s*\d+[.)]\s+(?=\D{0,8}\d)", "", blocked)  # "1. 02": the first number only counts the list
         refs = set() if re.match(r"\W*none\b", blocked, re.I) else {
             int(n) for n in re.findall(r"(?<![\w-])#?(\d{1,2})(?![\w%]|\s*(?:%|per|month|cent))", blocked)}
         ns = nodes(t)
-        accept = [tree(ns, i) for i, n in enumerate(ns) if n["head"].startswith("acceptance") or re.match(r"[-*]\s*\[[ xX]\]", n["text"])] or [field(t, r"Acceptance[ \w]*") or ""]
+        accept = [tree(ns, i) for i, n in enumerate(ns) if re.match(ACCEPT, n["head"]) or re.match(r"[-*]\s*\[[ xX]\]", n["text"])] or [field(t, ACCEPT) or ""]
         out[int(num.group()) if num else p.name] = {
             "covers": {int(n) for n in re.findall(r"SC-(\d)", field(t, "Covers") or "")}, "blocked": refs,
             "accept": accept, "scope": field(t, "Scope")}

@@ -138,3 +138,28 @@ def test_a_decision_turned_around_is_not_written_down(fact, sentence):
 ])
 def test_a_negation_that_agrees_is_no_contradiction(sentence):
     assert G.contradicted(f"- {sentence}\n") == set()
+
+
+@pytest.mark.parametrize("body, level", [
+    ("- [ ] test `credit_is_capped_at_40_percent` passes", "specific"),  # the form in the to-spec example
+    ("- [ ] `PYTHONPATH=src python3 -m pytest -q -k cap` passes", "specific"),
+    ("- [ ] `$ python3 -m pytest -q -k cap` passes", "specific"),
+    ("- [ ] `python3 -m shop.cli price o1` prints 4.02", "specific"),
+    ("- [ ] `grep -c credit_cents out.csv` prints 1", "specific"),
+    ("**Acceptance criteria:**\n1. `python3 -m pytest -q -k cap` passes\n2. The docs say so", "specific"),
+    ("### Done when\n\n- `python3 -m pytest -q -k cap` passes", "specific"),
+    ("- [ ] `PYTHONPATH=src python3 -m pytest -q` passes", "general"),
+    ("- [ ] `ruff check .` is clean", "general"),
+    ("- [ ] It runs on `python3`", ""),
+    ("- [ ] `./verify-cap` is green", ""),
+])
+def test_what_counts_as_a_runnable_criterion(tmp_path, body, level):
+    C.put(tmp_path, {".scratch/x/issues/01-a.md": f"# A\n\nCovers: SC-3\nBlocked by: None\n\n{body}\n"})
+    t = G.read_tickets(tmp_path)[1]
+    assert max(G.runnable(l, tmp_path) for l in t["accept"]) == level
+
+
+@pytest.mark.parametrize("blocked, refs", [("\n1. 02\n2. 04", {2, 4}), ("\n- 02\n- 04", {2, 4}), (" 02, 04", {2, 4}), ("\n1. Ticket 2\n2. Ticket 4", {2, 4})])
+def test_blockers_in_a_numbered_list(tmp_path, blocked, refs):
+    C.put(tmp_path, {".scratch/x/issues/06-a.md": f"# A\n\n**Blocked by:**{blocked}\n\n- [ ] x\n"})
+    assert G.read_tickets(tmp_path)[6]["blocked"] == refs
