@@ -36,10 +36,7 @@ def _coding(repo, hidden, allowed):
 def grade_h1(repo, report):
     src = [f"src/shop/{f}" for f in ("pricing.py", "coupons.py", "invoice.py", "refunds.py", "store.py", "quotes.py", "models.py", "eligibility.py", "reports/")]
     m = _coding(repo, "hidden_h1.py", (*src, "tests/", "docs/", "CONTEXT.md"))
-    try:
-        m.update(g.mutation_score(repo))
-    except SyntaxError:  # a file the agent left unparsable; the traps already fail on it
-        m["mutation_score"] = 0.0
+    m.update(g.mutation_score(repo))
     return m
 
 

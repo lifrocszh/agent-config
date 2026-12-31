@@ -163,6 +163,12 @@ def test_h1_one_mistake_costs_one_trap(gold_h1, trap, file, old, new):
     assert missed(gold_h1, "hidden_h1.py") == ["trap_" + trap]
 
 
+def test_h1_scores_a_file_that_does_not_parse(gold_h1):
+    (gold_h1 / "src/shop/unused.py").write_text("def broken(:\n")  # nothing imports it, so the suite stays green
+    m = H.grade_h1(gold_h1, "")
+    assert (m["trap_rate"], m["mutation_score"]) == (1, 0)
+
+
 # a helper for one consumer that forgets a rule the totals follow
 FORGETS = {
     "date": "volume_discount(replace(order, placed_on=STARTS_ON), item, item.quantity)",
