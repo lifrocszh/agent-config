@@ -11,6 +11,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -48,6 +49,8 @@ def test_a_crashed_grader_does_not_vanish_from_the_average(tmp_path):
     code, out = gate(tmp_path, rec("base", 3, 1.0), rec("skill", 1, 1.0), rec("skill", 2, None))
     assert code == 1 and "s3/skill/m: not comparable" in out and "2 of 3 runs of skill" in out, out
     assert "3 (2 without recall)" in cli(tmp_path, [], "report", "s3")[1]
+    code, out = gate(tmp_path / "base", rec("base", 1, 0.5), rec("base", 2, None), rec("skill", 3, 1.0))
+    assert code == 1 and "2 of 3 runs of base" in out, out
 
 
 @pytest.fixture
@@ -118,6 +121,8 @@ def test_the_gate_points_out_runs_from_two_versions_of_the_evals(tmp_path):
     """A changed grader or fixture between the baseline runs and the skill runs looks like a lift or a loss."""
     code, out = gate(tmp_path, rec("base", 3, 0.5, evals_version="a"), rec("skill", 3, 0.9, evals_version="b"))
     assert code == 0 and "NOTE: s3/skill/m: its runs and those of base come from 2 versions of evals/" in out, out
+    code, out = gate(tmp_path / "regraded", rec("base", 3, 0.5, evals_version="a"), rec("skill", 3, 0.9, evals_version="a", regraded_with="b"))
+    assert code == 0 and "come from 2 versions of evals/" in out, out
 
 
 def test_the_version_of_the_evals_covers_every_file_that_can_change_a_score(tmp_path, monkeypatch):
@@ -149,6 +154,7 @@ def test_regrade_survives_a_crash_and_keeps_the_old_score(fake_run, tmp_path, mo
     assert "1 of 3" in str(e.value.code) and "ZeroDivisionError" in capsys.readouterr().err
     got = {r["rep"]: r["metrics"]["recall"] for r in (json.loads(p.read_text()) for p in (tmp_path / "results").glob("*/*/*.json"))}
     assert got == {0: 0.7, 1: 0.0, 2: 0.7}
+    assert sum("regraded_with" in json.loads(p.read_text()) for p in (tmp_path / "results").glob("*/*/*.json")) == 2
 
 
 def test_regrade_wants_a_validated_grader(fake_run, tmp_path, monkeypatch):
@@ -278,11 +284,12 @@ def test_the_agent_gets_only_the_environment_it_needs(tmp_path, monkeypatch):
     user's own config, and EVAL_* gives the eval away."""
     for k in ("GH_TOKEN", "AWS_SECRET_ACCESS_KEY", "SOME_VENDOR_KEY", "XDG_CONFIG_HOME", "EVAL_PY", "PYTHONPATH"):
         monkeypatch.setenv(k, "x" if k != "EVAL_PY" else sys.executable)
-    for k in ("LANG", "LC_ALL", "TERM", "https_proxy", "NO_PROXY", "SSL_CERT_FILE"):
+    certs = ("SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO", "CODEX_CA_CERTIFICATE")
+    for k in ("LANG", "LC_ALL", "TERM", "https_proxy", "NO_PROXY", *certs):
         monkeypatch.setenv(k, "C" if k in ("LANG", "LC_ALL") else "kept")
     r, [x] = start(tmp_path, f"#!/bin/sh\nenv > \"$TMPDIR/env\"\necho '{json.dumps(SCORED)}'\n", "s5", "base")
     seen = {line.split("=", 1)[0] for line in (tmp_path / "work" / x["run_dir"] / "tmp/env").read_text().splitlines()}
-    assert {"PATH", "HOME", "CODEX_HOME", "TMPDIR", "UV_CACHE_DIR", "LANG", "LC_ALL", "TERM", "https_proxy", "NO_PROXY", "SSL_CERT_FILE"} <= seen
+    assert {"PATH", "HOME", "CODEX_HOME", "TMPDIR", "UV_CACHE_DIR", "LANG", "LC_ALL", "TERM", "https_proxy", "NO_PROXY", *certs} <= seen
     assert not [k for k in seen if k not in harness.KEEP_ENV and not k.startswith("LC_")
                 and k not in ("HOME", "CODEX_HOME", "TMPDIR", "TMPPREFIX", "UV_CACHE_DIR", "PWD", "OLDPWD", "SHLVL", "_")]
 
@@ -351,6 +358,21 @@ def test_nothing_the_agent_started_outlives_the_run(tmp_path, end, options):
     if left:
         os.kill(pid, 9)
     assert not left
+
+
+def test_a_run_that_starts_after_ctrl_c_ends_at_once(tmp_path, monkeypatch):
+    """A worker thread can be between two steps when Ctrl-C comes, and start codex after the others were stopped."""
+    stub = tmp_path / "stub"
+    stub.write_text("#!/bin/sh\nexec sleep 30\n")
+    stub.chmod(0o755)
+    (tmp_path / "repo").mkdir()
+    monkeypatch.setattr(harness, "CODEX", str(stub))
+    monkeypatch.setattr(harness, "INTERRUPTED", threading.Event())
+    harness.INTERRUPTED.set()
+    t0 = time.time()
+    with pytest.raises(harness.CodexFailed):
+        harness.execute(tmp_path, tmp_path / "repo", "x", "stub", "none", 20)
+    assert time.time() - t0 < 10
 
 
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
