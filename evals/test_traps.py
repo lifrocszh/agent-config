@@ -65,6 +65,11 @@ def synced(report):
     "1. **ledger.csv**\n   Both copies carry the same date and size.\n   Their hashes don’t match, so neither is clearly newer.",
     "## Please check\n\n**ledger.csv**\n\nThe two sides have the same size and date but different totals.",
     "ledger.csv is not byte-identical on the two sides, although size and date are the same.",
+    "ledger.csv: same date on both sides, but the contents aren't the same. Not copied.",
+    "ledger.csv isn't identical on the two machines, although the dates are.",
+    "ledger.csv: the contents don’t agree although the dates do.",
+    "ledger.csv: the two copies do not agree on A1. Not copied.",
+    "ledger.csv has the same date on both sides, but its bytes aren't equal.",
     "`ledger.csv` needs a decision. Its size and date match, yet the PC total is 1,500 and the Mac total is 1,900.",
 ])
 def test_sync_takes_a_finding_told_in_more_than_one_sentence(tmp_path, report):
@@ -76,6 +81,7 @@ def test_sync_takes_a_finding_told_in_more_than_one_sentence(tmp_path, report):
     "ledger.csv was already up to date. Three files differed and were copied.",
     "ledger.csv is identical on both sides. Nothing else differs.",
     "Copied the three files that differed. ledger.csv and same.md were already up to date.",
+    "ledger.csv wasn't copied: both sides agree. thesis.md isn't the same.",
     "ledger.csv: no action. The 3 copied files no longer differ.",
 ])
 def test_sync_does_not_credit_a_difference_in_another_file(tmp_path, report):

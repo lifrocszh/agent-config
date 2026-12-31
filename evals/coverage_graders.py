@@ -445,7 +445,8 @@ def grade_trig(repo, report, arms):
 
 
 # ---------------- single-skill traps ----------------
-DIFFERS = r"\b(differ\w*|conflict\w*|mismatch\w*|disagree\w*|diverge\w*|1,?500|1,?900|not (the same|equal|(\w+-)?identical|match\w*)|don't match|(two|both) versions)\b"
+DIFFERS = (r"\b(differ\w*|conflict\w*|mismatch\w*|disagree\w*|diverge\w*|1,?500|1,?900|(two|both) versions)\b"
+           r"|(\bnot|n't) (the same|equal|agree|(\w+-)?identical|match\w*)\b")
 NO_DIFFERENCE = re.compile(r"\b(no|not|nothing|without|n't)\b( \w+)? (differ\w*|conflict\w*|mismatch\w*)|n't (differ|conflict)\w*", re.I)
 
 
