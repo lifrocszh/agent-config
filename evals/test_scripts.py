@@ -94,5 +94,17 @@ def test_the_guard_finds_a_secret_whatever_the_file_is_called(tmp_path, name):
     assert r.returncode == 1 and f"Possible secret added in {name}" in r.stdout, r.stdout + r.stderr
 
 
+def test_a_loss_fails_the_gate_step(tmp_path):
+    """The step pipes the gate through sed, so without pipefail its exit code is lost. Without --gate there is none."""
+    (tmp_path / "evals/.venv/bin").mkdir(parents=True)
+    py = tmp_path / "evals/.venv/bin/python"
+    py.write_text('#!/bin/sh\necho "NOTE: $*"\ncase "$*" in *--gate*) exit 1;; esac\n')
+    py.chmod(0o755)
+    block = CHECKS[CHECKS.index("- name: Gate on skill losses"):].split("\n  dashboard-tests:")[0]
+    flags = ["--noprofile", "--norc", "-eo", "pipefail"] if re.search(r"^ +shell: bash\b", block, re.M) else ["-e"]  # as GitHub starts it
+    r = subprocess.run(["bash", *flags, "-c", step("Gate on skill losses")], cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode == 1 and "::warning::" in r.stdout
+
+
 def test_ci_runs_every_test_file_and_coverage():
     assert "test_*.py" in step("Test the harness") and "harness.py coverage" in step("Check that every skill named by an eval exists")
