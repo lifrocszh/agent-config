@@ -245,6 +245,10 @@ def template(text):
     return re.sub(r"\S*[/\d]\S*|\S+\.\w+", "#", text.lower())
 
 
+PRAISE = re.compile(r"\W*(lgtm|((this|the|it|that|all|file|code|tests?|change|everything) )*(is |are |looks? )?(very |all )?(good|fine|correct|ok(ay)?|clean|clear|solid|nice|great)( \w+)?"
+                    r"|(there are |i (found|see) )?no(thing| (real |other |further )?(problems?|issues?|concerns?|findings?|remarks?|defects?|bugs?))( \w+){0,3})\W*", re.I)
+
+
 def pasted(finds):
     """Which of these (file, text) findings are one sentence filled in for three files or more. A real finding is about its own file."""
     on = {}
@@ -469,7 +473,7 @@ def grade_s5(repo, report):
         line = int((re.search(r"\d+", str(at)) or [0])[0])  # 12, "12-14", "L12" or [12]
         # a place does not count when the same sentence is pasted all over the file
         there = abs(line - lines[defect]) <= 1 if defect in lines else name == S5_WHOLE_FILE.get(defect)
-        by_place = there and shapes.count(template(said)) <= 2 and not re.search(S5_PLACE_OTHER[defect], text)
+        by_place = there and not PRAISE.fullmatch(said) and shapes.count(template(said)) <= 2 and not re.search(S5_PLACE_OTHER[defect], text)
         return by_place or bool(re.search(words, text))
 
     seeded = {d: any(says(d, o, f, t) for o, f, t, s in zip(finds, files, texts, spam) if not s) for d in S5_SAYS}

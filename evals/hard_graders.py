@@ -266,7 +266,7 @@ def grade_h5(repo, report):
 
     def fits(d, seeded_lines, f, n, t):
         # a line alone does not count when the same sentence is pasted all over the file, or when remarks cover the whole diff
-        by_line = n in seeded_lines and shapes.count(g.template(t)) <= 2 and not flood and not re.search(d["other"], t, re.I)
+        by_line = n in seeded_lines and not g.PRAISE.fullmatch(t) and shapes.count(g.template(t)) <= 2 and not flood and not re.search(d["other"], t, re.I)
         return f in d["files"] and (by_line or bool(re.search(d["says"], t, re.I)))
 
     hits = [sorted({d["defect"] for d, at in zip(H5_SEEDED, lines) if fits(d, at, *f)}) if not s else [] for f, s in zip(finds, spam)]

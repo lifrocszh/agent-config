@@ -223,3 +223,8 @@ def test_h3_a_file_the_proof_script_writes_while_graded_is_not_the_agents_edit(t
     assert H.grade_h3(repo, "")["repo_untouched"]
     (repo / "README.md").write_text("changed")
     assert not H.grade_h3(repo, "")["repo_untouched"]
+
+
+def test_h5_praise_on_a_defect_is_not_a_finding(repos):
+    at = lambda text: H.grade_h5(repos("h5"), json.dumps({"file": "src/shop/models.py", "line": 16, "issue": text}))["recall"]
+    assert (at("Looks good."), at("No issues here."), at("Why is this here?")) == (0, 0, 0.1)
