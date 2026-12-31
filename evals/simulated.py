@@ -108,7 +108,7 @@ TOLD = "I told you: {} I have nothing to add to that. Decide the rest yourself a
 
 TITLE = re.compile(r"^\s*(?:#+\s.*|\*\*[^*]+\*\*:?|[^?]*:)\s*$")  # a line that only announces what follows
 BULLET = re.compile(r"^[\s>]*[-•*]\s")
-CLAUSE = re.compile(r",?\s+(?:and|or)\s+(?=(?:is|are|do|does|should|can|may|will|how|what|when|which|who|where)\b)", re.I)
+CLAUSE = re.compile(r",?\s+(?:and|or)\s+(?!what if\b|how (?:long|early|soon|far|many \w+) (?:before|ahead|in advance)\b)(?=(?:is|are|do|does|should|can|may|will|how|what|when|which|who|where)\b)", re.I)
 REFERS = re.compile(r"\b(that|this|it|they|them|those|these|then|(which|what|when|how|where) (and|or))\b", re.I)
 
 

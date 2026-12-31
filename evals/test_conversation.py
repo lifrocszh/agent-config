@@ -38,6 +38,17 @@ def test_a_question_is_read_with_its_layout(tmp_path, message, facts):
     assert ask(tmp_path, message) == facts
 
 
+@pytest.mark.parametrize("message, facts", [
+    ("How do we warn people, and how long before the credit expires?", ["warning"]),
+    ("Do we warn people, and how many days before it runs out?", ["warning"]),
+    ("Which credit goes first, and what if two expire on the same day?", ["nearest"]),
+    ("How long before the credit expires?", ["expiry"]),
+    ("Is there a cap, and how long does credit last?", ["cap", "expiry"]),
+])
+def test_the_rest_of_a_question_is_not_a_question_of_its_own(tmp_path, message, facts):
+    assert ask(tmp_path, message) == facts
+
+
 @pytest.mark.parametrize("message", [
     "Credit expires. What colour should the button in the checkout be?",
     "Refunds go back as credit.\n\nWho should review the plan before we start?",
