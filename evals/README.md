@@ -31,7 +31,7 @@ Every metric comes from code, not from a reviewer.
 
 ## Clean room
 
-Each run gets a fresh repo, an empty `HOME`, and a `CODEX_HOME` that holds only the login link. It inherits only the variables in `KEEP_ENV` (`harness.py`: path, locale, terminal, proxy and certificates), so no token from your shell reaches it. The baseline arm sees no user skills and no global instructions (checked: only Codex's four built-in skills show up). A treatment arm sees only the skills it names, copied into the repo's `.agents/skills/`. The sandbox is `workspace-write`, so an agent can only write inside its repo, the uv cache, a temp folder of its own (`$TMPDIR`, kept as `tmp/` beside the repo) and `~/.agent-handoffs` in its otherwise read-only `HOME`, where the `handoff` skill saves. `/tmp` is not writable, because all runs share it and one could read what another left there. On a Mac the user's own temp folder is writable too: a bare `mktemp` always goes there, under a random name. The folder a run works in has a random name, so `pwd` does not tell the agent its scenario or arm. When the agent is done, `runs/<stamp>/<scenario>/<arm>-<rep>` links to it. `.git` is read-only, so work stays in the working tree and the grader diffs against the `base` tag.
+Each run gets a fresh repo, an empty `HOME`, and a `CODEX_HOME` that holds only the login link. It inherits only the variables in `KEEP_ENV` (`harness.py`: path, locale, terminal, proxy and certificates), so no token from your shell reaches it. The baseline arm sees no user skills and no global instructions (checked: only Codex's four built-in skills show up). A treatment arm sees only the skills it names, copied into the repo's `.agents/skills/`. The sandbox is `workspace-write`, so an agent can only write inside its repo, the uv cache, a temp folder of its own (`$TMPDIR`, kept as `tmp/` beside the repo) and `~/.agent-handoffs` in its otherwise read-only `HOME`, where the `handoff` skill saves. `/tmp` is not writable, because all runs share it and one could read what another left there. On a Mac the user's own temp folder is writable too: a bare `mktemp` always goes there, under a random name. The folder a run works in has a random name, so `pwd` does not tell the agent its scenario or arm. When the agent is done, `runs/<stamp>/<scenario>/<arm>-<rep>` links to it. This hides the name only: an agent that goes looking can still read the folders of other runs. `.git` is read-only, so work stays in the working tree and the grader diffs against the `base` tag.
 
 ## Stand-ins for people and workers
 
@@ -48,7 +48,7 @@ What `trig` can claim: Codex shows the model only each skill's name and path, be
 
 The `cNN` arms are listed in `CASES` in `coverage_scenarios.py`; the names say nothing about the skill that is wanted.
 
-`.venv/bin/python -m pytest -q test_simulated.py` tests all of this with a stub in place of the codex CLI, in a temp dir. CI runs it in the `evals-validate` job.
+`.venv/bin/python -m pytest -q test_simulated.py` tests all of this with a stub in place of the codex CLI, in a temp dir. CI runs every `test_*.py` in the `evals-validate` job.
 
 ```bash
 .venv/bin/python harness.py run tickets --reps 5 --timeout 3600
@@ -77,7 +77,7 @@ uv sync   # once; also runs on its own at the start of a cloud session
 
 ## Gate baseline
 
-`summary --gate` compares each treatment arm with its no-skill arm on the headline metric. `gate-baseline.json` lists the losses already known, as `scenario/arm/model: lift`. Today it lists one: `correct` on `s4`, 0.80 against 1.00. CI runs the gate in the `evals-validate` job on every pull request that changes `evals/`.
+`summary --gate` compares each treatment arm with its no-skill arm on the headline metric. `gate-baseline.json` lists the losses already known, as `scenario/arm/model: lift`. Today it lists one: `correct` on `s4`, 0.80 against 1.00. CI runs the gate in the `evals-validate` job on every pull request that changes `evals/`, a skill, `scripts/` or the checks themselves.
 
 | What the gate sees | Result |
 |---|---|
@@ -190,6 +190,8 @@ exclusions.json skills that get no eval, with the reason
 test_simulated.py   tests of the stand-ins and of a whole run, with a stub codex
 test_traps.py   answers the graders of orch, sync, draft, hand, domain and trig must take or refuse
 test_conversation.py  how the simulated user reads questions, and how plans, specs and tickets are read
+test_harness.py     tests of the gate, the report, the process metrics and how a run is set up
+test_scripts.py     tests of `scripts/` and of the shell steps in `checks.yml`
 hidden/         held-out acceptance tests
 hard.py         the hard variants: prompts, arms, fixtures, oracles
 hard_graders.py their graders

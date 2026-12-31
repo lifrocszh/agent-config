@@ -27,3 +27,37 @@ def test_check_skills_finds_references_to_retired_skills(tmp_path, line, bad):
         p.write_text(f"---\nname: {p.parent.name}\ndescription: x\n---\n\n{line}\n")
     r = subprocess.run([sys.executable, str(tmp_path / "scripts/check-skills.py")], capture_output=True, text=True)
     assert r.returncode == bad and ("references removed skill" in r.stdout) == bad, r.stdout
+
+
+# ---------------- checks.yml ----------------
+CHECKS = (REPO / ".github/workflows/checks.yml").read_text()
+
+
+def step(name):
+    """The shell script of one workflow step."""
+    m = re.search(rf"- name: {re.escape(name)}\n(?:(?!      - ).*\n)*?        run: (?:\|\n((?:          .*\n|\n)+)|(.*)\n)", CHECKS)
+    return textwrap.dedent(m[1]) if m[1] else m[2]
+
+
+@pytest.mark.parametrize("changed, run", [
+    ("evals/graders.py", "true"), ("home/.claude/skills/wizard/SKILL.md", "true"), ("scripts/check-skills.py", "true"), (".github/workflows/checks.yml", "true"),
+    ("README.md", "false"), ("home/.claude/skills-archive/x/SKILL.md", "false"), (None, "true"),
+])
+def test_the_evals_run_for_every_change_that_can_break_them(tmp_path, changed, run):
+    """`trig` and `coverage` read the skills, so a renamed skill broke them on main with green checks. None: started by hand."""
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *a], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    base = git("rev-parse", "HEAD") if changed else ""
+    p = tmp_path / (changed or "x")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("x")
+    git("add", "-A")
+    git("commit", "-q", "-m", "change")
+    script = step("Compute whether evals changed").replace("${{ github.event.pull_request.base.sha }}", base)
+    subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, check=True, env={"PATH": "/usr/bin:/bin", "GITHUB_OUTPUT": str(tmp_path / "out")})
+    assert (tmp_path / "out").read_text() == f"run={run}\n"
+
+
+def test_ci_runs_every_test_file_and_coverage():
+    assert "test_*.py" in step("Test the harness") and "harness.py coverage" in step("Check that every skill named by an eval exists")
