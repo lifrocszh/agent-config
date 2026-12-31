@@ -258,6 +258,8 @@ SPEC = {
     "good-test-beside-behaviour": (spec(TITLED), tested),
     "good-tests-by-label": (spec(LABELLED), tested),
     "bad-one-test-for-all": (spec(ONE_TEST), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
+    "bad-same-test-on-every-line": (spec(re.sub(r"`test_\w+`", "`test_store_credit`", C.SPEC_GOLD)), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
+    "bad-whole-suite-on-every-line": (spec(re.sub(r"`test_\w+`", "`python3 -m pytest -q`", C.SPEC_GOLD)), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
     "bad-one-test-under-group": (spec(GROUPED), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
     "bad-refund-in-cash": (spec(swap(C.SPEC_GOLD, ("returns the credit part as credit with its old expiry date", "pays the credit part out as cash; the credit is gone"))),
                            lambda m: m["facts_testable"] == 0.857 and m["contradicted"] == 1),

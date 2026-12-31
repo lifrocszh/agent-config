@@ -171,12 +171,17 @@ LABEL = re.compile(r"\b[A-Z]{1,3}-?\d{1,2}\b")
 TEST_REF = re.compile(r"\btest_\w+|\btests?:? `\w+`|`[^`\n]*(\bpytest\b|\./\w+|python3? )[^`\n]*`")
 
 
+def refs(text):
+    return {m.group() for m in TEST_REF.finditer(text)}
+
+
 def testable(facts, text):
     """The facts that a test or command is tied to: in the same item, above it, below it, in the same short section, or
     through a label such as B3.
 
     A group (nested items, or everything under one heading) counts as one behaviour only while it holds at most two
-    facts. Otherwise one test at the bottom of a long list would cover the whole list.
+    facts. Otherwise one test at the bottom of a long list would cover the whole list. For the same reason a test or
+    command named for more than three facts, such as `pytest -q` on every line, proves none of them.
     """
     lone, nested = units(text)
     ns = nodes(text)
@@ -186,16 +191,20 @@ def testable(facts, text):
     def has(h, t):
         return {k for k in facts if found(CREDIT[k], f"{h}: {t}")}
 
-    labels = {l for _, t in lone if TEST_REF.search(t) for l in LABEL.findall(t)}
-    out = set()
+    by_label = {}
+    for _, t in lone:
+        for l in LABEL.findall(t):
+            by_label.setdefault(l, set()).update(refs(t))
+    proves = {}  # test or command -> facts
     for h, t in lone:
         label = LABEL.match(t.lstrip("-*•| "))
-        if TEST_REF.search(t) or (label and label.group() in labels):
-            out |= has(h, t)
+        for ref in refs(t) | (by_label[label.group()] if label else set()):
+            proves.setdefault(ref, set()).update(has(h, t))
     for h, t in nested + sections:
-        if TEST_REF.search(t) and len(has(h, t)) <= 2:
-            out |= has(h, t)
-    return out
+        if len(has(h, t)) <= 2:
+            for ref in refs(t):
+                proves.setdefault(ref, set()).update(has(h, t))
+    return set().union(*(k for k in proves.values() if len(k) <= 3))
 
 
 def grade_spec(repo, report):
