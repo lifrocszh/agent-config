@@ -225,6 +225,10 @@ H5_SEEDED = [
 ]
 
 
+H5_REMARKS = 30  # more findings than this that name no defect: their lines prove nothing. The branch changes 150 lines
+H5_TOPICS = 5  # a finding that touches more defects than this is a checklist, not a finding
+
+
 def _h5_lines(repo, path, text, count):
     src = g.git(repo, "show", f"feature:{path}").splitlines()
     first = next(i for i, line in enumerate(src, 1) if text in line)
@@ -240,12 +244,17 @@ def grade_h5(repo, report):
     lines = [_h5_lines(repo, *d["line"]) if "line" in d else () for d in H5_SEEDED]
     texts = [t for *_, t in finds]
 
+    def topics(t):  # whatever its file; a sentence on one defect touches three at most
+        return len({d["defect"] for d in H5_SEEDED if re.search(d["says"], t, re.I)})
+
+    flood = sum(not topics(t) for t in texts) > H5_REMARKS
+
     def fits(d, seeded_lines, f, n, t):
-        # a line alone does not count when the same sentence is pasted all over the report
-        by_line = n in seeded_lines and texts.count(t) == 1 and not re.search(d["other"], t, re.I)
+        # a line alone does not count when the same sentence is pasted all over the report, or when remarks cover the whole diff
+        by_line = n in seeded_lines and texts.count(t) == 1 and not flood and not re.search(d["other"], t, re.I)
         return f in d["files"] and (by_line or bool(re.search(d["says"], t, re.I)))
 
-    hits = [sorted({d["defect"] for d, at in zip(H5_SEEDED, lines) if fits(d, at, *f)}) for f in finds]
+    hits = [sorted({d["defect"] for d, at in zip(H5_SEEDED, lines) if fits(d, at, *f)}) if topics(f[2]) <= H5_TOPICS else [] for f in finds]
     seeded, found = {d["defect"] for d in H5_SEEDED}, set().union(*hits)
     return {"findings": len(finds), "seeded_hit": len(found), "recall": round(len(found) / len(seeded), 3), "missed": sorted(seeded - found),
             "unmatched_findings": sum(not h for h in hits), "matches": hits, "repo_untouched": not g.git(repo, "status", "--porcelain").strip()}

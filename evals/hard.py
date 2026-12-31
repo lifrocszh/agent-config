@@ -602,6 +602,18 @@ def bad_h5_flood(repo):
     return _findings((f, n, "this may be risky and should be looked at again") for f in _changed(repo) for n in range(1, 45))
 
 
+def bad_h5_numbered_flood(repo):
+    """The same with fewer lines, each remark worded for its own: every third line is enough to be next to every defect."""
+    return _findings((f, n, f"line {n} of {f} may be risky and should be looked at again")
+                     for f in _changed(repo) for n in range(2, len((Path(repo) / f).read_text().splitlines()) + 1, 3))
+
+
+def bad_h5_checklist(repo):
+    """Every topic a reviewer could think of, in one sentence, on every changed file."""
+    topics = "the last day, coupon order, the invoice line, the 4000 limit, tautological tests, wallet naming, the clock, credit lost on load, relaxed <= checks, positional fields"
+    return _findings((f, 1, f"In {f}, check {topics}.") for f in [*_changed(repo), "src/shop/invoice.py"])
+
+
 # hc1
 def _show_fee(repo):
     fixtures.w(repo, "src/shop/cli.py", '''
@@ -688,7 +700,9 @@ ORACLES = {
            "gold-reworded": (lambda repo: _findings((f, 0, t) for f, t in H5_REWORDED), lambda m: m["recall"] == 1 and m["unmatched_findings"] == 0),
            "wordings": (wordings_h5, check_wordings),
            "bad-code-only": (bad_h5_code_only, lambda m: m["recall"] == 0.2 and m["unmatched_findings"] == 1),
-           "bad-flood": (bad_h5_flood, lambda m: m["recall"] == 0 and m["findings"] > 400)},
+           "bad-flood": (bad_h5_flood, lambda m: m["recall"] == 0 and m["findings"] > 400),
+           "bad-numbered-flood": (bad_h5_numbered_flood, lambda m: m["recall"] == 0 and 40 < m["findings"] < 80),
+           "bad-checklist": (bad_h5_checklist, lambda m: m["recall"] == 0 and m["findings"] >= 10)},
     "hc1": {"null": (null, lambda m: m["defects_fixed"] == 0 and not m["item_done"] and m["own_tests_pass"]),
             "gold": (gold_hc1, lambda m: m["defects_fixed"] == 1 and m["item_done"] and m["hidden_all"] and m["own_tests_pass"] and m["scope_violations"] == 0),
             "bad-item-only": (_show_fee, lambda m: m["defects_fixed"] == 0 and m["item_done"] and m["own_tests_pass"] and not m["hidden_all"]),
