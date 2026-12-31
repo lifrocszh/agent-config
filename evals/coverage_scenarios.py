@@ -130,7 +130,9 @@ CREDIT = [
          unless=ISSUE),
 ]
 # for the spec, whose prompt already holds these answers
-SETTLED = [dict(f, say="We settled that already. It is in what I gave you.") for f in CREDIT if f["id"] not in ("staff", "warning")] + [SEAM]
+# A question about where to test may name what is tested; that does not ask for it again.
+SETTLED = [dict(f, say="We settled that already. It is in what I gave you.", unless="|".join(filter(None, (f["unless"], *SEAM["ask"]))))
+           for f in CREDIT if f["id"] not in ("staff", "warning")] + [SEAM]
 
 
 def user(sheet):

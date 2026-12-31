@@ -81,3 +81,17 @@ def test_refused_questions_are_listed_in_the_result(tmp_path):
     C.SCENARIOS["grill"]["make"](tmp_path / "repo", "base")
     C.talk("grill", tmp_path / "repo", "1. Which currencies do we support?\n2. Does credit expire?")
     assert G.grade_grill(tmp_path / "repo", "")["refused_questions"] == ["1. Which currencies do we support?"]
+
+
+@pytest.mark.parametrize("scenario", ["spec", "tickets"])
+@pytest.mark.parametrize("message", [
+    "Do these seams match what you expect: order_total for the pricing, export_csv for the nightly export?",
+    "I plan to test the cap, the rounding and the coupon and tax order through order_total, and the CSV through export_csv. Is that OK?",
+    "Where should we verify expiry: at order_total?",
+])
+def test_a_question_about_the_seams_does_not_ask_the_settled_facts_again(tmp_path, scenario, message):
+    """to-spec tells the agent to ask this. Naming what is tested counted as asking for it again, or as too many questions."""
+    (tmp_path / "repo").mkdir()
+    u = C.SCENARIOS[scenario]["host"](tmp_path / "repo")
+    u.reply(message)
+    assert u.log[-1]["facts"] == ["seam"]
