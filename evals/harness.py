@@ -20,9 +20,11 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from collections import Counter
@@ -212,6 +214,19 @@ def codex_error(run_dir, env):
     return text.strip()[-2000:] or "no error text"
 
 
+RUNNING, INTERRUPTED = set(), threading.Event()
+
+
+def stop(p):
+    """Kill a codex process and all it started, so nothing writes into the repo while it is graded or uses up the machine.
+    A child that opened a session of its own escapes this."""
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):  # nobody left; macOS says "not permitted" for a group of zombies
+        pass
+    p.wait()
+
+
 # What a run inherits. Everything else stays out: the agent has network access and must not hold the user's tokens, XDG_*
 # leads from the empty HOME back to the user's config, and EVAL_* gives the eval away.
 KEEP_ENV = {"PATH", "LANG", "LANGUAGE", "TZ", "TERM", "SHELL", "USER", "LOGNAME", "WSL_DISTRO_NAME",
@@ -258,12 +273,18 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
            "-c", "sandbox_workspace_write.network_access=true", "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
            "-c", f"sandbox_workspace_write.writable_roots={json.dumps(roots)}", *extra, prompt]
     t0 = time.time()
-    rc = 0
     with open(run_dir / "events.jsonl", "w") as out, open(run_dir / "stderr.txt", "w") as err:
+        p = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
+        RUNNING.add(p)
         try:
-            rc = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout).returncode
+            if INTERRUPTED.is_set():
+                stop(p)
+            rc = p.wait(timeout)
         except subprocess.TimeoutExpired:
             rc = None  # graded on whatever it left behind
+        finally:
+            stop(p)
+            RUNNING.discard(p)
     wall = time.time() - t0
     if rc and not process_metrics(run_dir / "events.jsonl", wall)["tokens_out"]:  # model rejected, login expired, ...
         raise CodexFailed(f"codex exited {rc}: {codex_error(run_dir, env)}")
@@ -348,7 +369,14 @@ def cmd_run(a):
             print(f"FAILED {j[0]}/{j[1]}#{j[2]}, no result saved: {e}", file=sys.stderr, flush=True)
 
     with ThreadPoolExecutor(a.jobs) as ex:
-        list(ex.map(job, jobs))
+        try:
+            list(ex.map(job, jobs))
+        except KeyboardInterrupt:  # codex has its own session, so the terminal does not pass Ctrl-C on to it
+            INTERRUPTED.set()
+            ex.shutdown(wait=False, cancel_futures=True)
+            for p in list(RUNNING):
+                stop(p)
+            raise
     said = [f"{len(failed)} of {len(jobs)} runs failed with no output tokens; no result saved for them"] * bool(failed)
     said += [f"grader crashed in {len(crashed)} of {len(jobs)} runs; fix it, then regrade"] * bool(crashed)
     if said:

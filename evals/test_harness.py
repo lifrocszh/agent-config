@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -307,3 +308,46 @@ def test_the_agent_can_save_a_handoff_where_the_skill_says(tmp_path):
     assert (run / "tmp/there").read_text().strip() == f"{run}/home/.agent-handoffs"
     [roots] = [a for a in (run / "tmp/args").read_text().splitlines() if a.startswith("sandbox_workspace_write.writable_roots=")]
     assert f'"{run}/home/.agent-handoffs"' in roots and f'"{run}/home"' not in roots
+
+
+def alive(pid):
+    r = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return bool(r) and not r.startswith("Z")
+
+
+@pytest.mark.parametrize("end, options", [("wait", ["--timeout", "2"]), ("exit 0", [])])
+def test_nothing_the_agent_started_outlives_the_run(tmp_path, end, options):
+    """A background child used to go on writing into the repo after the run had been graded."""
+    r, [x] = start(tmp_path, f"#!/bin/sh\nsleep 60 &\necho $! > \"$TMPDIR/pid\"\necho '{json.dumps(SCORED)}'\n{end}\n", "s5", "base", *options)
+    pid = int((tmp_path / "work" / x["run_dir"] / "tmp/pid").read_text())
+    time.sleep(0.2)
+    left = alive(pid)
+    if left:
+        os.kill(pid, 9)
+    assert not left
+
+
+def test_ctrl_c_stops_codex(tmp_path):
+    """The agent has a session of its own, so the terminal no longer passes Ctrl-C on to it."""
+    code = 'import sys, harness; from pathlib import Path\nharness.validate_scenarios = lambda s: True\nharness.need_executor = lambda m: None\n' \
+           'harness.CODEX = sys.argv.pop(1)\nharness.main()'
+    stub = tmp_path / "codex"
+    stub.write_text(f'#!/bin/sh\necho $$ > "{tmp_path}/pid.$$"\nexec sleep 60\n')
+    stub.chmod(0o755)
+    p = subprocess.Popen([sys.executable, "-c", code, str(stub), "run", "s5", "--arms", "base", "--reps", "3", "--jobs", "2"], cwd=Path(harness.__file__).parent,
+                         env=dict(os.environ, EVAL_WORK=str(tmp_path / "work"), EVAL_RESULTS=str(tmp_path / "results")), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    pids = []
+    for _ in range(200):
+        pids = [int(f.read_text() or 0) for f in tmp_path.glob("pid.*")]
+        if len(pids) == 2 and all(pids):
+            break
+        time.sleep(0.1)
+    p.send_signal(signal.SIGINT)
+    try:
+        assert p.wait(15) != 0
+    finally:
+        left = [q for q in pids if alive(q)]
+        for q in left:
+            os.kill(q, 9)
+        p.kill()
+    assert len(pids) == 2 and not left and len(list(tmp_path.glob("pid.*"))) == 2 and not (tmp_path / "results").exists()
