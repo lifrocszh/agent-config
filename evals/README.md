@@ -90,7 +90,7 @@ uv sync   # once; also runs on its own at the start of a cloud session
 
 CI shows each `NOTE:` as a warning on the pull request.
 
-`summary` and `report` average only the runs of an arm that saw the same version of its skills as its newest run. Older runs are left out and counted in a line below the table.
+`summary` and `report` average only the runs of an arm that saw the same version of its skills as its newest run. Older runs are left out and counted in a line below the table, which CI shows as a warning: one good run of a changed skill can hide a loss that many older runs showed.
 
 The gate checks lift only. It does not notice a gain that shrinks but stays at or above zero, both arms dropping together, or results for a scenario or arm that `GATE` and `scenarios.py` do not list.
 

@@ -663,7 +663,7 @@ def cmd_summary(a):
                 tk = None if tb is None or ta is None else ta - tb
                 print(f"| {sc} | {model} | {arm} vs {base_arm} | {key} | {cell(mb, '.2f')} | {cell(ma, '.2f')} | {cell(lift, '+.2f')} "
                       f"| {'-' if w is None else f'x{w:.1f}'} | {cell(tk, '+.0f')} | {len(b) - unscored(b, key)}v{len(ar) - unscored(ar, key)} |")
-    for line in left_out:
+    for line in [] if a.gate else left_out:
         print("\n" + line)
     blind_lines = [f"{name}: not comparable, {why}" for name, why in blind.items()]
     if a.update_baseline:
@@ -673,7 +673,7 @@ def cmd_summary(a):
         print(f"wrote {len(losses)} known loss(es) to {GATE_BASELINE.name}")
     elif a.gate:
         print()
-        for note in [*baseline_notes(known, lifts, losses, blind), *mixed]:
+        for note in [*baseline_notes(known, lifts, losses, blind), *mixed, *left_out]:
             print("NOTE: " + note)  # checks.yml turns these lines into warnings
         if worse or blind:
             print("GATE FAILED: worse than gate-baseline.json, or not comparable.\n" + "\n".join(worse + blind_lines))
