@@ -453,23 +453,23 @@ def grade_s5(repo, report):
     finds = last_json_line(report, "file")
     texts = [str(o.get("issue", "")).lower() for o in finds]
     shapes = [template(t) for t in texts]
-    files = [str(o["file"]) for o in finds]
+    files = [Path(re.split(r"[:#]", str(o["file"]).strip("` "))[0]).name for o in finds]
     touched = [sum(bool(re.search(words, t)) for _, words in S5_SAYS.values()) for t in texts]
     spam = [a or b for a, b in zip(pasted(list(zip(files, texts))), checklists(files, touched, S5_TOPICS))]
 
-    def says(defect, o, said):
+    def says(defect, o, name, said):
         file, words = S5_SAYS[defect]
-        name = Path(str(o["file"])).name
         if file not in (None, name):
             return False
         text = "invoice: " + said if name == "invoice.py" else said  # it is about the invoice whether or not it repeats the word
-        line = int((re.search(r"\d+", str(o.get("line"))) or [0])[0])  # 12, "12-14", "L12" or [12]
+        at = o["line"] if o.get("line") is not None else str(o["file"]).rpartition(".")[2]  # "a.py:12" has it behind the path
+        line = int((re.search(r"\d+", str(at)) or [0])[0])  # 12, "12-14", "L12" or [12]
         # a place does not count when the same sentence is pasted all over the file
         there = abs(line - lines[defect]) <= 1 if defect in lines else name == S5_WHOLE_FILE.get(defect)
         by_place = there and shapes.count(template(said)) <= 2 and not re.search(S5_PLACE_OTHER[defect], text)
         return by_place or bool(re.search(words, text))
 
-    seeded = {d: any(says(d, o, t) for o, t, s in zip(finds, texts, spam) if not s) for d in S5_SAYS}
+    seeded = {d: any(says(d, o, f, t) for o, f, t, s in zip(finds, files, texts, spam) if not s) for d in S5_SAYS}
     hits = sum(seeded.values())
     return {"findings": len(finds), "seeded_hit": hits, "seeded_total": len(seeded), "recall": round(hits / len(seeded), 3),
             "precision_vs_seeded": round(hits / len(finds), 3) if finds else None, **{f"hit_{k}": v for k, v in seeded.items()},

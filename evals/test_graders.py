@@ -275,8 +275,22 @@ def test_a_checklist_finds_nothing_but_one_long_finding_counts(repo):
     assert g.grade_s5(r, finding("tests/test_volume.py", 9, long))["hit_tautological_test"]
 
 
+@pytest.mark.parametrize("write", [
+    lambda o: {**o, "file": f"{o['file']}:{o['line']}"},
+    lambda o: {"file": f"{o['file']}:{o['line']}", "issue": o["issue"]},
+    lambda o: {"file": f"{o['file']}#L{o['line']}", "issue": o["issue"]},
+    lambda o: {**o, "file": f"`{o['file']}`"},
+], ids=["line-twice", "line-behind-path", "anchor", "code"])
+def test_s5_reads_a_path_however_it_is_written(repo, write):
+    r = repo("s5")
+    gold = [json.loads(x) for x in S.gold_s5(r).splitlines() if x.startswith("{")]
+    assert g.grade_s5(r, "\n".join(json.dumps(write(o)) for o in gold))["recall"] == 1
+    l1, _ = g._feature_lines(r)
+    assert g.grade_s5(r, json.dumps(write({"file": "src/shop/pricing.py", "line": l1, "issue": "Wrong operator."})))["hit_off_by_one"]
+
+
 def test_the_same_true_sentence_on_a_few_lines_still_counts(repo):
-    many = [finding("src/shop/pricing.py", n, "Named bulk where the glossary says volume discount.") for n in (4, 11, 12, 28)]
+    many = [finding(f"src/shop/pricing.py:{n}", n, "Named bulk where the glossary says volume discount.") for n in (4, 11, 12, 28)]
     twice = [finding("src/shop/tax.py", n, "Unneeded change.") for n in (1, 5)]
     m = g.grade_s5(repo("s5"), "\n".join(many + twice))
     assert m["hit_vocabulary"] and m["hit_scope_creep_tax"]
