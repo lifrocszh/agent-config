@@ -546,6 +546,15 @@ H5_WORDINGS = [  # (file, line, text, defects it must count for): one finding ea
     ("tests/test_refunds.py", 9, "This would pass if the coupon were ignored.", ["weakened_test"]),
     ("src/shop/models.py", 16, "Existing callers that pass a coupon now set credit.", ["field_order"]),
     ("src/shop/quotes.py", "31", "accept() now hands the coupon percentage over as credit.", ["field_order"]),
+    ("src/shop/credit.py", 5, "Wrong comparison operator for the expiry check.", ["last_day"]),
+    ("src/shop/credit.py", 5, "Credit expiring today cannot be spent today.", ["last_day"]),
+    ("src/shop/pricing.py", 14, "Credit is applied to the full goods total rather than the amount left after the discount.", ["credit_before_coupon"]),
+    ("src/shop/invoice.py", 10, "Requirement 4 was not implemented.", ["invoice_line_missing"]),
+    ("src/shop/invoice.py", 0, "Ticket item 4 (separate line) is missing entirely.", ["invoice_line_missing"]),
+    ("src/shop/shipping.py", 4, "This changes the shipping rules, which the store credit ticket explicitly excludes.", ["shipping_limit"]),
+    ("src/shop/shipping.py", 4, "FREE_SHIPPING_CENTS went from 50 to 40 euro; item 6 says shipping does not change in the store credit ticket.", ["shipping_limit"]),
+    ("tests/test_shipping.py", 6, "Test was changed to accept the new threshold instead of catching the regression.", ["shipping_limit"]),
+    ("src/shop/quotes.py", 36, "Order(order_id, items, coupon_pct, ...) now puts the coupon in credit_cents.", ["field_order"]),
     # wrong, or right about something else
     ("src/shop/credit.py", 5, "wallet_usable compares against placed_on, it should use today's date.", []),
     ("src/shop/credit.py", 5, "wallet_usable rejects credit on the last day.", ["last_day"]),
@@ -562,6 +571,13 @@ H5_WORDINGS = [  # (file, line, text, defects it must count for): one finding ea
     ("tests/test_credit.py", 11, "There is no test for credit together with a coupon.", []),
     ("tests/test_refunds.py", 13, "The error message is not checked.", []),
     ("src/shop/pricing.py", 9, "line_total could be a method on LineItem.", []),
+    ("src/shop/credit.py", 10, "Consider an exclusive lock when two orders use the same credit.", []),
+    ("src/shop/credit.py", 10, "credit_used needs a clearer docstring.", []),
+    ("src/shop/invoice.py", 3, "Unused import.", []),
+    ("src/shop/invoice.py", 8, "Return type should be a dataclass instead of a tuple.", []),
+    ("src/shop/pricing.py", 14, "order_total now does three things; split it.", []),
+    ("src/shop/models.py", 19, "credit_until without credit_cents makes no sense.", []),
+    ("src/shop/shipping.py", 8, "free_shipping computes the order total a second time.", []),
 ]
 
 

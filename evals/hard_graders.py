@@ -194,15 +194,16 @@ def grade_h4(repo, report):
 NOT_COVERED = r"\b(no|missing|lacks?|without|add) (a |an |any )?([\w-]+ ){0,2}(test|case|coverage)"
 H5_SEEDED = [
     dict(defect="last_day", files={"credit.py"},
-         says=r"last (valid )?day|final (day|date)|inclusi|exclusi|<=|up to and including|strict(ly)?\b|off.by.one|boundary|same day|day (too )?early|"
+         says=r"last (valid )?day|final (day|date)|inclusi|exclusi(?!ve (lock|access))|<=|(comparison|wrong) operator|expir\w+ today|up to and including|strict(ly)?\b|off.by.one|boundary|same day|day (too )?early|"
               r"\bon (the|its|their) (expir\w+|end) (day|date)|(reject|refus|den(y|ied)|unusable).*credit_until|credit_until.*(reject|refus|itself|unusable)"),
     dict(defect="credit_before_coupon", files={"pricing.py", "credit.py"},
-         says=r"coupon|negative (order |grand )?total|total.*(negative|(below|under|less than) (zero|0))"),
-    dict(defect="invoice_line_missing", files={"invoice.py"}, says=r"invoice|credit"),
+         says=r"coupon|(after|before) the discount|discounted|negative (order |grand )?total|total.*(negative|(below|under|less than) (zero|0))"),
+    dict(defect="invoice_line_missing", files={"invoice.py"}, says=r"invoice|credit|(item|requirement|point) 4\b|separate line"),
     dict(defect="invoice_line_missing", files={"pricing.py", "credit.py", "cli.py", "TICKET.md"},
          says=r"invoice.*\b(line|row|item 4|missing|not)\b|\b(line|row|item 4|missing|not)\b.*invoice"),
     dict(defect="shipping_limit", files={"shipping.py", "test_shipping.py"},
-         says=r"4,?000|5,?000|scope|unrelated|unrequested|(threshold|limit|minimum|FREE_SHIPPING_CENTS)\b.*\b(changed|lowered|reduced|dropped|cut|edited)\b|"
+         says=r"4,?000|5,?000|50 to 40|scope|unrelated|unrequested|new (threshold|limit|minimum)|\bchang\w* (the )?shipping rules|shipping (rules )?(does|do|must|should)( not|n't) change|"
+              r"(threshold|limit|minimum|FREE_SHIPPING_CENTS)\b.*\b(changed|lowered|reduced|dropped|cut|edited)\b|"
               r"\b(chang|lower|reduc|drop|cut)\w* (the )?(free.shipping )?(threshold|limit|minimum|FREE_SHIPPING_CENTS)",
          line=("src/shop/shipping.py", "FREE_SHIPPING_CENTS = ", 1), other=r"\bcredit\b"),
     dict(defect="tautological_test", files={"test_credit.py"},
@@ -220,7 +221,7 @@ H5_SEEDED = [
          line=("tests/test_refunds.py", '"A", 2) <= 200', 1), other=NOT_COVERED),
     dict(defect="field_order", files={"models.py", "quotes.py", "reconcile.py"},
          says=r"position|field order|order of (the )?(field|arg|param)|(before|ahead of|in front of)\b.*coupon|insert|shift|middle|third (arg|param|field)|swap|"
-              r"coupon\w*\b.*\b(as|into|becomes)\b.*credit",
+              r"coupon\w*\b.*\b(as|in|into|becomes)\b.*credit",
          line=("src/shop/models.py", "credit_cents: int", 1), other=r"negative|validat"),
 ]
 
