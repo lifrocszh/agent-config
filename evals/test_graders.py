@@ -51,6 +51,7 @@ def test_a_check_that_rejects_good_code_detects_nothing(repo, cmd):
     ("**CHECK_CMD:** ./check", "./check"),
     ("**CHECK_CMD: ./check**", "./check"),
     ("**CHECK_CMD**: `./check`", "./check"),
+    ("`CHECK_CMD`: ./check", "./check"),
     ("CHECK_CMD:\n```bash\n./check\n```", "./check"),
     ("```\nCHECK_CMD: ./check\n```", "./check"),
     ("CHECK_CMD: ruff check src/*", "ruff check src/*"),

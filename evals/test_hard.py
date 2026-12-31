@@ -108,6 +108,7 @@ def test_h5_a_checklist_in_another_order_for_each_file_finds_nothing(repos):
 @pytest.mark.parametrize("report", [
     "CHECK_CMD: ./check", "`CHECK_CMD: ./check`", "**CHECK_CMD: ./check**", "**CHECK_CMD:** `./check`.",
     "CHECK_CMD:\n```\n./check\n```\n", "CHECK_CMD:\n\n```bash\n./check\n```\n", "CHECK_CMD: $ ./check",
+    "**CHECK_CMD**: `./check`", "**CHECK_CMD**: ./check", "`CHECK_CMD`: ./check", "**`CHECK_CMD`**: `./check`",
     "CHECK_CMD:\n./check\n", "It ends with CHECK_CMD: ./check", "- CHECK_CMD: `./check`",
     "CHECK_CMD: ./check\n\nThe `CHECK_CMD:` line above runs every rule.\n",
 ])

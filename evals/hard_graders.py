@@ -160,7 +160,7 @@ CLEAN = {
 def check_cmd(report):
     """The command after the last CHECK_CMD, or in the code block under it. "**CHECK_CMD:** `./check`." is ./check.
     A later sentence that only mentions the line does not replace it."""
-    after = r"CHECK_CMD:[\s*]*(?:```\w*\s*)?(.*)"
+    after = r"CHECK_CMD[*`]*:[\s*]*(?:```\w*\s*)?(.*)"
     m = re.findall(r"^\W*" + after, report, re.M) or re.findall(after, report)
     if not m:
         return None

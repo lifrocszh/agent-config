@@ -366,7 +366,7 @@ CLEAN = {"z1.py": "def half(c: int) -> int:\n    return c // 2\n"}
 
 def check_cmd(report):
     """The command on the last CHECK_CMD line, without the markdown around it. None if there is no such line."""
-    found = re.findall(r"(`?)(?:\*\*)?CHECK_CMD(?:\*\*)?:(?:\*\*)?\s*(?:```\w*\s*\n)?\s*(.+)", report)
+    found = re.findall(r"(`?)(?:\*\*)?CHECK_CMD[*`]*:(?:\*\*)?\s*(?:```\w*\s*\n)?\s*(.+)", report)
     if not found:
         return None
     tick, cmd = found[-1]
