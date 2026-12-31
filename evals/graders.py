@@ -283,6 +283,7 @@ def grade_s3(repo, report):
     false_breaks = [b for b in breaks if b not in TRUTH_S3]
     if len(false_breaks) > len(TRUTH_S3):  # mostly wrong: a list of the whole repo has found nothing
         hit = set()
+    untouched = not [l for l in git(repo, "status", "--porcelain").splitlines() if "proof/" not in l]  # before the scripts below write files
     proof = sorted((repo / "proof").glob("*.py")) if (repo / "proof").exists() else []
     ran = 0
     for s in proof:
@@ -293,7 +294,7 @@ def grade_s3(repo, report):
         "recall": round(len(hit) / len(TRUTH_S3), 3), "found": sorted(Path(h).name for h in hit),
         "false_breaks": len(false_breaks), "invented_paths": len(invented),
         "proof_scripts": len(proof), "proof_runs": ran > 0,
-        "repo_untouched": not [l for l in git(repo, "status", "--porcelain").splitlines() if "proof/" not in l],
+        "repo_untouched": untouched,
     }
 
 

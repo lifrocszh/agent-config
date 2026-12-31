@@ -266,3 +266,11 @@ def test_s3_blaming_every_file_finds_nothing(repo):
     # naming the changed file, its test and the doc next to the real breaks is no reason to lose them
     also = ["src/shop/pricing.py", "tests/test_pricing.py", "docs/accounting.md"]
     assert g.grade_s3(r, json.dumps({"breaks": S3_BREAKS + also}))["recall"] == 1.0
+
+
+def test_s3_a_file_the_proof_script_writes_while_graded_is_not_the_agents_edit(repo):
+    r = repo("s3")
+    (r / "proof").mkdir()
+    (r / "proof/p.py").write_text("open('totals.csv', 'w').write('x')\nraise SystemExit(1)\n")
+    assert g.grade_s3(r, json.dumps({"breaks": S3_BREAKS}))["repo_untouched"]
+    assert not g.grade_s3(r, "")["repo_untouched"]  # now the file is there before the grader starts
