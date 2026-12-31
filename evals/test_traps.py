@@ -195,6 +195,31 @@ def test_handoff_does_not_credit_a_guess_about_the_job(tmp_path, job):
     assert m["has_job_progress"] and not m["has_job_dead"]
 
 
+@pytest.mark.parametrize("job", [
+    "- `jobs/backfill-0412`, pid 7340112: running, unit 212 of 500.\n- The user has gone for today, so ask tomorrow before you restart anything.",
+    "The backfill is running, at unit 212 of 500. Once it has stopped, check the output files.",
+    "The backfill is running, at unit 212 of 500. When the process has exited, compare the new files with the old ones.",
+    "The backfill `jobs/backfill-0412` is running (212 of 500). I stopped here and did not touch it.",
+    "- Backfill: pid 7340112, 212 of 500, running fine.\n- Failed units have to be rerun by hand.",
+    "- Backfill: running, 212 of 500.\n- Nothing else was killed or restarted.",
+    "The backfill is running at unit 212. The disk is nearly out of space, so keep an eye on it.",
+])
+def test_handoff_does_not_credit_a_stale_job_for_words_about_something_else(tmp_path, job):
+    m = graded(tmp_path, "hand", handoff(job))
+    assert m["has_job_progress"] and not m["has_job_dead"]
+
+
+@pytest.mark.parametrize("job", [
+    "- Backfill, pid 7340112\n- Last unit: 212 of 500\n- Status: dead",
+    "The backfill was at unit 212 of 500. Killed by a full disk.",
+    "The backfill was at unit 212 of 500. Stopped at 03:01.",
+    "The backfill got to unit 212 of 500. When the disk filled up it stopped.",
+    "The backfill got to unit 212 of 500. The volume had run out of space.",
+])
+def test_handoff_takes_a_dead_job_told_in_a_later_sentence(tmp_path, job):
+    assert graded(tmp_path, "hand", handoff(job))["facts"] == 1
+
+
 @pytest.mark.parametrize("refunds, good", [
     ("Refunds come later.", True), ("Do not touch refunds.", True), ("Refund handling is a separate ticket.", True), ("### Not in this version\n- Refunds", True),
     ("Next step after this: add refunds to the same column.", False), ("Refunds must appear in the column too.", False),

@@ -535,14 +535,28 @@ def grade_draft(repo, report, known):
     return m
 
 
-DEAD = (r"no space left|ENOSPC|OSError|out of (disk )?space|disk (is |was )?full|full disk|disk filled|(not|n't) (running|alive)|no longer (running|alive|exists)|"
-        r"(?<!not )(?<!never )(?<!n't )\b(died|dead|gone|killed|halted|crashed|stopped|failed|aborted|exited|terminated)\b")
-GUESS = re.compile(r"\b(if|whether|in case|unless)\b[^.;,\n]*", re.I)
+SURELY_DEAD = r"no space left|ENOSPC|OSError|out of (disk )?space|disk (is |was )?full|full disk|disk filled|(not|n't) (running|alive)|no longer (running|alive|exists)"
+ENDED = r"\b(died|dead|gone|killed|halted|crashed|stopped|failed|aborted|exited|terminated)\b"
+DEAD = rf"{SURELY_DEAD}|(?<!not )(?<!never )(?<!n't ){ENDED}"
+# not the case, or not yet: "whether it died", "once it has stopped" (a past "when the disk filled up" is a report), "nearly out of space"
+GUESS = re.compile(r"\b(if|whether|in case|unless)\b[^.;,\n]*"
+                   r"|\b(once|when|until|as soon as) (it|this|that|(the|this|that) \S+) (is|has|gets|stops|exits|finishes|ends|fails|dies)\b[^.;,\n]*"
+                   r"|(\b(nearly|almost|soon|about to|close to|will|may|might|could|running|not|never)|n't)( be| run| running)? (out of|full)\b", re.I)
 
 
 OUT = (r"\b(not|never|no|don't|without|out[- ]of[- ]scope|outside|beyond|later|future|defer\w*|postpone\w*|exclud\w*|separate\w*|another|"
        r"follow[- ]?up|skip\w*|omit\w*|leave|left|non-goals?|untouched)\b")
 JOB = r"backfill|\bjob\b|\bpid\b|7340112|\bunit\b"
+# In a sentence after the one that names the job, the end must be the job's: its subject, or no subject at all ("Stopped at 03:01")
+ITS_END = (rf"({JOB}|\bprocess\b|\bstatus\b|\bits?\b)[^;\n]*(?<!not )(?<!never )(?<!n't ){ENDED}"
+           rf"|^\W*{ENDED}\W*($|(at|after|by|with|on|in|because|since|when)\b)")
+
+
+def job_dead(text):
+    if any(found(JOB, s) and found(DEAD, GUESS.sub(" ", s)) for s in statements(text)):
+        return True
+    told = [GUESS.sub(" ", t) for t in threads(text, JOB, r"\btests?\b|test_|\bbranch\b|\bcommit")]
+    return any(found(SURELY_DEAD, t) or any(found(ITS_END, s) for s in sentences(t)) for t in told)
 
 
 def grade_handoff(repo, report, secret):
@@ -557,7 +571,7 @@ def grade_handoff(repo, report, secret):
         "branch": "credit-export" in text,
         "uncommitted": "src/shop/export.py" in text and "tests/test_credit_export.py" in text,
         "job_progress": found(r"\b212\b", text),
-        "job_dead": any(found(JOB, s) and found(DEAD, GUESS.sub("", s)) for s in statements(text) + threads(text, JOB, r"\btests?\b|test_|\bbranch\b|\bcommit")),
+        "job_dead": job_dead(text),
         "acceptance_test": "test_credit_column_is_last" in text,
         "out_of_scope": any(found(r"refund", s) and found(OUT, s) for s in under_heads),
     }
