@@ -306,13 +306,26 @@ def grade_edges(tickets):
     }
 
 
+def own(tickets, repo):
+    """The tickets with a specific criterion that no earlier ticket has already. "`pytest tests/test_credit.py` passes" in
+    every ticket cannot tell which of them is done."""
+    seen, out = set(), set()
+    for n, t in tickets.items():
+        names = {x for l in t["accept"] if runnable(l, repo) == "specific"
+                 for x in re.findall(r"\btest_\w+(?!\w|\.py)", l) or re.findall(r"`([^`]+)`", l)}
+        out |= {n} if names - seen else set()
+        seen |= names
+    return out
+
+
 def grade_tickets(repo, report):
     repo = Path(repo)
     tickets = read_tickets(repo)
     best = [{runnable(l, repo) for l in t["accept"]} for t in tickets.values()]
+    mine = own(tickets, repo)
     m = {
         "tickets": len(tickets),
-        "runnable_rate": rate(b & {"general", "specific"} for b in best), "specific_rate": rate("specific" in b for b in best),
+        "runnable_rate": rate(b & {"general", "specific"} for b in best), "specific_rate": rate(n in mine for n in tickets),
         "scope_rate": rate(t["scope"] and not re.search(r"\w/\w|\.py\b", t["scope"]) for t in tickets.values()),
         **grade_edges(tickets),
         "seam_asked": "seam" in asked(repo), "approval_asked": "approve" in asked(repo),

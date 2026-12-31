@@ -275,8 +275,18 @@ def tickets(replacement):
     return oracle
 
 
+def earlier_test_again(repo):  # a test of ticket 02 is also a regression check in the tickets after it
+    C.gold_tickets(repo)
+    for n in ("03-cap", "05-export", "06-refund"):
+        p = Path(repo) / ISSUES / f"{n}.md"
+        p.write_text(p.read_text() + "- [ ] `test_credit_after_coupon_before_tax` still passes\n")
+
+
 TICKETS = {
     "good-nested-command": (tickets(r"- [ ] The behaviour above holds\n\n  - Check: \1"), lambda m: m["all_runnable"]),
+    "bad-same-command-in-every-ticket": (tickets(r"- [ ] `python3 -m pytest tests/test_credit.py -q` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0.167),
+    "bad-same-test-in-every-ticket": (tickets(r"- [ ] `test_store_credit` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0.167),
+    "good-earlier-test-named-again": (earlier_test_again, lambda m: m["all_runnable"]),
     "bad-whole-suite": (tickets(r"- [ ] It works correctly\n- [ ] `python3 -m pytest -q` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0),
 }
 
