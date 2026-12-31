@@ -120,6 +120,21 @@ def test_the_gate_points_out_runs_from_two_versions_of_the_evals(tmp_path):
     assert code == 0 and "NOTE: s3/skill/m: its runs and those of base come from 2 versions of evals/" in out, out
 
 
+def test_the_version_of_the_evals_covers_every_file_that_can_change_a_score(tmp_path, monkeypatch):
+    monkeypatch.setattr(harness, "HERE", tmp_path)
+    seen = {harness.evals_version()}
+    for f in ("graders.py", "hidden/hidden_h1.py", "hard_fixture/base/src/a.py"):
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("x")
+        assert harness.evals_version() not in seen, f
+        seen.add(harness.evals_version())
+    before = harness.evals_version()
+    for f in ("test_x.py", "hard_fixture/.DS_Store", "hidden/__pycache__/a.pyc"):  # these change nothing
+        (tmp_path / f).parent.mkdir(exist_ok=True)
+        (tmp_path / f).write_text("x")
+        assert harness.evals_version() == before, f
+
+
 def test_a_result_records_the_version_of_the_evals(fake_run):
     [r] = fake_run("s5", "base")
     assert r["evals_version"] == harness.evals_version()

@@ -77,7 +77,7 @@ def evals_version():
     h = hashlib.sha256()
     files = [f for f in HERE.glob("*.py") if not f.name.startswith("test_")] + [f for d in ("hidden", "hard_fixture") for f in (HERE / d).rglob("*")]
     for f in sorted(files):
-        if f.is_file() and "__pycache__" not in f.parts:
+        if f.is_file() and f.name != ".DS_Store" and "__pycache__" not in f.parts:
             h.update(f.relative_to(HERE).as_posix().encode() + b"\0" + f.read_bytes())
     return h.hexdigest()[:10]
 
