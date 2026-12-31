@@ -115,3 +115,38 @@ def test_regression_metric_needs_a_test_that_fails_on_the_bug(repo, tests, want)
     for i, body in enumerate(tests):
         (r / f"tests/test_new{i}.py").write_text(body)
     assert g.grade_s2(r, "")["regression_test_catches_bug"] is want
+
+
+# ---------- the machine's own settings must not reach a fixture or a grade ----------
+@pytest.mark.parametrize("config", [
+    '[commit]\n gpgsign = true\n[gpg]\n format = ssh\n[gpg "ssh"]\n program = /bin/false\n[user]\n signingkey = x\n',
+    '[tag]\n gpgsign = true\n[gpg]\n format = ssh\n[gpg "ssh"]\n program = /bin/false\n[user]\n signingkey = x\n',
+    "[core]\n hooksPath = {tmp}/hooks\n",
+    "[color]\n ui = always\n",
+    "[diff]\n external = /bin/true\n",
+    "[diff]\n interHunkContext = 50\n",
+    "[core]\n excludesFile = {tmp}/ignore\n",
+], ids=["sign-commit", "sign-tag", "hook", "color", "external-diff", "hunk-context", "ignore"])
+def test_git_config_of_the_user_changes_nothing(repo, tmp_path, monkeypatch, config):
+    hook = tmp_path / "hooks" / "pre-commit"
+    hook.parent.mkdir()
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    (tmp_path / "ignore").write_text("extra.py\n")
+    (tmp_path / "gitconfig").write_text(config.format(tmp=tmp_path))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    r = repo("s1")
+    S.gold_s1(r)
+    (r / "src/shop/extra.py").write_text("X = 1\n")
+    assert {f: len(n) for f, n in g.added_lines(r).items()} == {
+        "src/shop/discount.py": 9, "src/shop/pricing.py": 2, "src/shop/extra.py": 1, "tests/test_volume.py": 18}
+
+
+def test_a_build_inside_a_git_hook_leaves_the_outer_repo_alone(repo, tmp_path, monkeypatch):
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=outer, check=True)
+    monkeypatch.setenv("GIT_DIR", str(outer / ".git"))  # git sets this for hooks that run in a linked worktree
+    S.gold_s1(repo("s1"))
+    monkeypatch.delenv("GIT_DIR")
+    assert subprocess.run(["git", "log", "--all", "--oneline"], cwd=outer, capture_output=True, text=True).stdout == ""

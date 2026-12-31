@@ -5,6 +5,7 @@ Levels: 1 = one skill vs baseline.  2 = a chain of skills, with ablations.  3 = 
 import json
 from pathlib import Path
 
+import fixtures
 import hard
 
 PRE = ("You are a coding agent working in the git repository in the current directory. The user is not available: "
@@ -84,8 +85,9 @@ def _w(repo, rel, text):
 
 def _commit(repo):
     import subprocess
-    subprocess.run(["git", "add", "-A"], cwd=repo, capture_output=True)
-    subprocess.run(["git", "-c", "user.name=o", "-c", "user.email=o@x", "commit", "-qm", "oracle"], cwd=repo, capture_output=True)
+    env = fixtures.clean_env()
+    subprocess.run(["git", "add", "-A"], cwd=repo, capture_output=True, env=env)
+    subprocess.run(["git", "-c", "user.name=o", "-c", "user.email=o@x", "commit", "-qm", "oracle"], cwd=repo, capture_output=True, env=env)
 
 
 GOOD_TESTS = '''from shop.models import LineItem, Order

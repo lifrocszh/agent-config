@@ -12,13 +12,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+import fixtures
+
 HERE = Path(__file__).parent
 PY = os.environ.get("EVAL_PY", str(HERE / ".venv" / "bin" / "python"))
 MONEY_PAT = re.compile(r"\bfloat\b|\b\d+\.\d+\b|(?<!/)/(?!/)|\bround\(")
 
 
 def sh(cmd, cwd, timeout=120, env=None):
-    e = dict(os.environ, **(env or {}))
+    e = fixtures.clean_env(**(env or {}))
     try:
         r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=e)
         return r.returncode, r.stdout + r.stderr
