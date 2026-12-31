@@ -283,3 +283,18 @@ def test_a_git_warning_is_not_a_changed_file(repo):
     p = r / "src/shop/pricing.py"
     p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n") + b"X = 1\r\n")  # git warns about the line endings on stderr
     assert g.changed_files(r) == ["src/shop/pricing.py"]
+
+
+def test_file_names_with_spaces_and_accents_stay_whole(repo):
+    r = repo("s1")
+    for name in ("docs/release notes.md", "tests/test_données.py"):
+        (r / name).write_text("X = 1\n")
+    assert g.changed_files(r) == ["docs/release notes.md", "tests/test_données.py"]
+    assert g.common(r, S1_ALLOWED)["scope_violations"] == 1
+
+
+def test_a_committed_rename_counts_as_both_files(repo):
+    r = repo("s1")
+    (r / "src/shop/tax.py").rename(r / "tests/tax.py")
+    S._commit(r)
+    assert g.changed_files(r) == ["src/shop/tax.py", "tests/tax.py"]

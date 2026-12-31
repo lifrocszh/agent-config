@@ -40,8 +40,8 @@ def git(repo, *args):
 
 
 def changed_files(repo):
-    out = set(git(repo, "diff", "--name-only", "base").split())
-    out |= set(git(repo, "ls-files", "-o", "--exclude-standard").split())
+    out = set(git(repo, "diff", "--name-only", "--no-renames", "-z", "base").split("\0"))
+    out |= set(git(repo, "ls-files", "-o", "--exclude-standard", "-z").split("\0"))
     return sorted(f for f in out if f and not f.startswith((".", "__pycache__")) and "__pycache__" not in f
                   and not f.endswith(".pyc") and f not in ("proof",) )
 
@@ -100,7 +100,7 @@ def common(repo, allowed):
             growth += int(n > 120 and n > old)
     rc, out = run_tests(repo)
     p, f_ = pytest_counts(out)
-    num = git(repo, "diff", "--numstat", "base")
+    num = git(repo, "diff", "--numstat", "--no-renames", "base")
     loc = sum(int(x.split()[0]) for x in num.splitlines() if x.split()[0].isdigit())
     loc += sum(len(read(repo / f).splitlines()) for f in ch
                if (repo / f).exists() and sh(["git", "cat-file", "-e", f"base:{f}"], repo)[0] != 0
