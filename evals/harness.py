@@ -611,7 +611,7 @@ def cmd_summary(a):
                 w = None if wb is None or wa is None else wa / max(wb, 1)
                 tk = None if tb is None or ta is None else ta - tb
                 print(f"| {sc} | {model} | {arm} vs {base_arm} | {key} | {cell(mb, '.2f')} | {cell(ma, '.2f')} | {cell(lift, '+.2f')} "
-                      f"| {'-' if w is None else f'x{w:.1f}'} | {cell(tk, '+.0f')} | {len(b)}v{len(ar)} |")
+                      f"| {'-' if w is None else f'x{w:.1f}'} | {cell(tk, '+.0f')} | {len(b) - unscored(b, key)}v{len(ar) - unscored(ar, key)} |")
     for line in left_out:
         print("\n" + line)
     blind_lines = [f"{name}: not comparable, {why}" for name, why in blind.items()]

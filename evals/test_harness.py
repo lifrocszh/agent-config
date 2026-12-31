@@ -7,6 +7,7 @@ Results here are made up and live in a temp dir. Runs use a stub in place of the
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -276,3 +277,8 @@ def test_the_dashboard_hashes_a_skill_the_same_way(tmp_path):
     (tmp_path / "k/SKILL.md").write_text("x")
     (tmp_path / "k/.DS_Store").write_text("junk")
     assert server.skill_hash(tmp_path / "k") == harness.skill_hash("k", tmp_path)
+
+
+def test_the_table_counts_scored_runs(tmp_path):
+    _, out = gate(tmp_path, rec("base", 5, 0.8), rec("skill", 1, 0.8), rec("skill", 4, None))
+    assert "| 5v1 |" in out, out
