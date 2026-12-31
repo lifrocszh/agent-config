@@ -155,6 +155,19 @@ def test_git_config_of_the_user_changes_nothing(repo, tmp_path, monkeypatch, con
         "src/shop/discount.py": 9, "src/shop/pricing.py": 2, "src/shop/extra.py": 1, "tests/test_volume.py": 18}
 
 
+@pytest.mark.parametrize("name, text", [("ignore", "extra.py\n"), ("attributes", "*.py binary\n")])
+def test_git_files_read_without_a_config_change_nothing(repo, tmp_path, monkeypatch, name, text):
+    """git reads ~/.config/git/ignore and attributes even when no config names them."""
+    (tmp_path / "git").mkdir()
+    (tmp_path / "git" / name).write_text(text)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    r = repo("s1")
+    S.gold_s1(r)
+    (r / "src/shop/extra.py").write_text("X = 1\n")
+    assert {f: len(n) for f, n in g.added_lines(r).items()} == {
+        "src/shop/discount.py": 9, "src/shop/pricing.py": 2, "src/shop/extra.py": 1, "tests/test_volume.py": 18}
+
+
 def test_a_build_inside_a_git_hook_leaves_the_outer_repo_alone(repo, tmp_path, monkeypatch):
     outer = tmp_path / "outer"
     outer.mkdir()
