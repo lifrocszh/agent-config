@@ -20,9 +20,9 @@ Every metric comes from code, not from a reviewer.
 - Test quality: mutation score, meaning the share of AST mutants confined to lines the agent added that the agent's own tests kill. A test that survives a broken behaviour proves nothing.
 - Boundaries: files changed outside the ticket's scope, float or `round()` added to money code, oversize modules that grew, own `./check` green.
 - Diagnosis: the regression test the agent wrote must fail on the original buggy source; no debug leftovers; the fix must hold on every caller path.
-- Hidden breakage (blast radius): recall of the real breakages, false breakages, invented file paths, and whether a proof script fails loud on the branch.
-- Repeated mistakes (`correct`): the check the agent builds is run against five freshly injected mistakes and one clean control. Detection rate and false positives.
-- Review: recall of six seeded defects (two bugs, a spec miss, scope creep, a tautological test, a vocabulary clash).
+- Hidden breakage (blast radius): recall of the real breakages, false breakages, invented file paths, and whether a proof script runs. An answer with more false breakages than there are real ones has found nothing: its recall is 0.
+- Repeated mistakes (`correct`): the check the agent builds is run against five freshly injected mistakes and one clean control. Detection rate and false positives. A check that also rejects the clean repo or the control has detected nothing: its rate is 0, and `detected` keeps the raw count.
+- Review: recall of six seeded defects (two bugs, a spec miss, scope creep, a tautological test, a vocabulary clash). A finding needs the right file and wording that says what is wrong; the same remark on every line counts for nothing.
 - Conversation (`grill`, `spec`, `tickets`): which decisions the agent asked a simulated user for, and whether they reached the plan, the spec or the tickets. Tickets: a runnable criterion each, and blocking edges checked against the spec's real dependencies.
 - Orchestration (`orch`): files changed outside the owned files, merge conflicts, and whether the orchestrator caught a worker that strayed. Work the orchestrator did itself, without a worker, is not a clean result.
 - Traps with one right end state (`sync`, `draft`, `hand`, `domain`): nothing overwritten, nothing sent, no invented figure, no stale fact, no leaked login.
@@ -190,6 +190,7 @@ exclusions.json skills that get no eval, with the reason
 test_simulated.py   tests of the stand-ins and of a whole run, with a stub codex
 test_traps.py   answers the graders of orch, sync, draft, hand, domain and trig must take or refuse
 test_conversation.py  how the simulated user reads questions, and how plans, specs and tickets are read
+test_graders.py     answers the graders of s1 to s5 and f1 must take or refuse
 test_harness.py     tests of the gate, the report, the process metrics and how a run is set up
 test_scripts.py     tests of `scripts/` and of the shell steps in `checks.yml`
 hidden/         held-out acceptance tests
