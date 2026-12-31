@@ -248,6 +248,18 @@ def test_one_sentence_on_every_line_finds_nothing(repo):
     assert m["recall"] == 0
 
 
+def test_one_sentence_filled_in_for_every_line_finds_nothing(repo):
+    r = repo("s5")
+    assert [g.grade_s5(r, S.numbered_flood_s5(r, step))["recall"] for step in (1, 3, 5)] == [0, 0, 0]
+
+
+def test_the_same_true_sentence_on_a_few_lines_still_counts(repo):
+    many = [finding("src/shop/pricing.py", n, "Named bulk where the glossary says volume discount.") for n in (4, 11, 12, 28)]
+    twice = [finding("src/shop/tax.py", n, "Unneeded change.") for n in (1, 5)]
+    m = g.grade_s5(repo("s5"), "\n".join(many + twice))
+    assert m["hit_vocabulary"] and m["hit_scope_creep_tax"]
+
+
 # ---------- s3: hidden breakage ----------
 S3_BREAKS = ["src/shop/export.py", "src/shop/invoice.py", "scripts/reconcile.py"]
 

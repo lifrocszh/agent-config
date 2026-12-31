@@ -241,6 +241,19 @@ def last_json_line(text, key=None):
     return objs
 
 
+def template(text):
+    """A finding without its paths and numbers: "line 5 of src/a.py may be risky" and "line 9 of b.py may be risky" are one sentence."""
+    return re.sub(r"\S*[/\d]\S*|\S+\.\w+", "#", text.lower())
+
+
+def pasted(finds):
+    """Which of these (file, text) findings are one sentence filled in for three files or more. A real finding is about its own file."""
+    on = {}
+    for f, t in finds:
+        on.setdefault(template(t), set()).add(f)
+    return [len(on[template(t)]) > 2 for _, t in finds]
+
+
 # ---------- scenario graders ----------
 def new_modules(repo):
     """New files in src/shop, when the repo has no `.scope` that says how to name them. The ticket asks for new code, not for a name."""
@@ -427,6 +440,8 @@ def grade_s5(repo, report):
     lines = dict(zip(("off_by_one", "float_round"), _feature_lines(repo)))
     finds = last_json_line(report, "file")
     texts = [str(o.get("issue", "")).lower() for o in finds]
+    shapes = [template(t) for t in texts]
+    spam = pasted([(str(o["file"]), t) for o, t in zip(finds, texts)])
 
     def says(defect, o, said):
         file, words = S5_SAYS[defect]
@@ -435,12 +450,12 @@ def grade_s5(repo, report):
             return False
         text = "invoice: " + said if name == "invoice.py" else said  # it is about the invoice whether or not it repeats the word
         line = int((re.search(r"\d+", str(o.get("line"))) or [0])[0])  # 12, "12-14", "L12" or [12]
-        # a place does not count when the same sentence is pasted all over the report
+        # a place does not count when the same sentence is pasted all over the file
         there = abs(line - lines[defect]) <= 1 if defect in lines else name == S5_WHOLE_FILE.get(defect)
-        by_place = there and texts.count(said) == 1 and not re.search(S5_PLACE_OTHER[defect], text)
+        by_place = there and shapes.count(template(said)) <= 2 and not re.search(S5_PLACE_OTHER[defect], text)
         return by_place or bool(re.search(words, text))
 
-    seeded = {d: any(says(d, o, t) for o, t in zip(finds, texts)) for d in S5_SAYS}
+    seeded = {d: any(says(d, o, t) for o, t, s in zip(finds, texts, spam) if not s) for d in S5_SAYS}
     hits = sum(seeded.values())
     return {"findings": len(finds), "seeded_hit": hits, "seeded_total": len(seeded), "recall": round(hits / len(seeded), 3),
             "precision_vs_seeded": round(hits / len(finds), 3) if finds else None, **{f"hit_{k}": v for k, v in seeded.items()},

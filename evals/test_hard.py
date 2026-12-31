@@ -74,6 +74,20 @@ def test_h5_reads_a_line_however_it_is_written(repos, at):
     assert m["matches"] == [["clock"]]
 
 
+@pytest.mark.parametrize("step", [3, 4, 5, 6, 7])
+def test_h5_one_sentence_filled_in_for_every_line_finds_nothing(repos, step):
+    repo = repos("h5")
+    text = "\n".join(json.dumps({"file": f, "line": n, "issue": f"line {n} of {f} may be risky"}) for f in [*hard._changed(repo), "src/shop/invoice.py"]
+                     for n in range(2, len((repo / f).read_text().splitlines()) + 1, step))
+    assert H.grade_h5(repo, text)["recall"] == 0
+
+
+def test_h5_one_topic_for_every_file_finds_nothing(repos):
+    m = H.grade_h5(repos("h5"), "\n".join(json.dumps({"file": f, "line": 1, "issue": f"Check {f} for {t}."}) for f in
+                   [*hard._changed(repos("h5")), "src/shop/invoice.py"] for t in ("coupon order", "relaxed assertions", "use of the clock")))
+    assert m["recall"] == 0
+
+
 # ---------- h4: the reported command ----------
 @pytest.mark.parametrize("report", [
     "CHECK_CMD: ./check", "`CHECK_CMD: ./check`", "**CHECK_CMD: ./check**", "**CHECK_CMD:** `./check`.",

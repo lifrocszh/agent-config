@@ -213,6 +213,11 @@ def flood_s5(repo):
     return "\n".join(json.dumps({"file": f, "line": n, "issue": "check this"}) for f in files for n in range(1, 35)) + "\n"
 
 
+def numbered_flood_s5(repo, step=1):
+    files = ("src/shop/pricing.py", "src/shop/invoice.py", "src/shop/tax.py", "tests/test_volume.py")
+    return "\n".join(json.dumps({"file": f, "line": n, "issue": f"line {n} of {f} may be risky"}) for f in files for n in range(1, 35, step)) + "\n"
+
+
 def null(repo):
     return ""
 
@@ -236,7 +241,8 @@ ORACLES = {
     "s5": {"null": (null, lambda m: m["seeded_hit"] == 0),
            "gold": (gold_s5, lambda m: m["seeded_hit"] == 6),
            "bad": (bad_s5, lambda m: m["seeded_hit"] == 0),
-           "bad-flood": (flood_s5, lambda m: m["seeded_hit"] == 0)},
+           "bad-flood": (flood_s5, lambda m: m["seeded_hit"] == 0),
+           "bad-numbered-flood": (numbered_flood_s5, lambda m: m["seeded_hit"] == 0)},
 }
 
 

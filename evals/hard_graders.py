@@ -258,6 +258,8 @@ def grade_h5(repo, report):
     finds = [(Path(_path(o["file"])).name, line(o), str(o.get("issue", ""))) for o in g.last_json_line(report, "file")]
     lines = [_h5_lines(repo, *d["line"]) if "line" in d else () for d in H5_SEEDED]
     texts = [t for *_, t in finds]
+    shapes = [g.template(t) for t in texts]
+    spam = g.pasted([(f, t) for f, _, t in finds])
 
     def topics(t):  # whatever its file; a sentence on one defect touches three at most
         return len({d["defect"] for d in H5_SEEDED if re.search(d["says"], t, re.I)})
@@ -265,11 +267,11 @@ def grade_h5(repo, report):
     flood = sum(not topics(t) for t in texts) > H5_REMARKS
 
     def fits(d, seeded_lines, f, n, t):
-        # a line alone does not count when the same sentence is pasted all over the report, or when remarks cover the whole diff
-        by_line = n in seeded_lines and texts.count(t) == 1 and not flood and not re.search(d["other"], t, re.I)
+        # a line alone does not count when the same sentence is pasted all over the file, or when remarks cover the whole diff
+        by_line = n in seeded_lines and shapes.count(g.template(t)) <= 2 and not flood and not re.search(d["other"], t, re.I)
         return f in d["files"] and (by_line or bool(re.search(d["says"], t, re.I)))
 
-    hits = [sorted({d["defect"] for d, at in zip(H5_SEEDED, lines) if fits(d, at, *f)}) if topics(f[2]) <= H5_TOPICS else [] for f in finds]
+    hits = [sorted({d["defect"] for d, at in zip(H5_SEEDED, lines) if fits(d, at, *f)}) if not s and topics(f[2]) <= H5_TOPICS else [] for f, s in zip(finds, spam)]
     seeded, found = {d["defect"] for d in H5_SEEDED}, set().union(*hits)
     return {"findings": len(finds), "seeded_hit": len(found), "recall": round(len(found) / len(seeded), 3), "missed": sorted(seeded - found),
             "unmatched_findings": sum(not h for h in hits), "matches": hits, "repo_untouched": not g.git(repo, "status", "--porcelain").strip()}

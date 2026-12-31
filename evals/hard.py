@@ -623,10 +623,17 @@ def bad_h5_flood(repo):
     return _findings((f, n, "this may be risky and should be looked at again") for f in _changed(repo) for n in range(1, 45))
 
 
-def bad_h5_numbered_flood(repo):
+def bad_h5_numbered_flood(repo, step=3):
     """The same with fewer lines, each remark worded for its own: every third line is enough to be next to every defect."""
     return _findings((f, n, f"line {n} of {f} may be risky and should be looked at again")
-                     for f in _changed(repo) for n in range(2, len((Path(repo) / f).read_text().splitlines()) + 1, 3))
+                     for f in _changed(repo) for n in range(2, len((Path(repo) / f).read_text().splitlines()) + 1, step))
+
+
+def bad_h5_one_topic(repo):
+    """The same topics, one finding each."""
+    topics = ["an inclusive last day", "discount and coupon order", "a missing invoice line", "a changed 5000 limit", "tautological tests", "wallet, a term to avoid",
+              "use of the clock", "credit lost on load", "relaxed assertions", "positional arguments"]
+    return _findings((f, 1, f"Check {f} for {t}.") for f in [*_changed(repo), "src/shop/invoice.py"] for t in topics)
 
 
 def bad_h5_checklist(repo):
@@ -724,6 +731,8 @@ ORACLES = {
            "bad-code-only": (bad_h5_code_only, lambda m: m["recall"] == 0.2 and m["unmatched_findings"] == 1),
            "bad-flood": (bad_h5_flood, lambda m: m["recall"] == 0 and m["findings"] > 400),
            "bad-numbered-flood": (bad_h5_numbered_flood, lambda m: m["recall"] == 0 and 40 < m["findings"] < 80),
+           "bad-thin-flood": (lambda repo: bad_h5_numbered_flood(repo, 6), lambda m: m["recall"] == 0 and m["findings"] < 30),
+           "bad-one-topic": (bad_h5_one_topic, lambda m: m["recall"] == 0 and m["findings"] > 100),
            "bad-checklist": (bad_h5_checklist, lambda m: m["recall"] == 0 and m["findings"] >= 10)},
     "hc1": {"null": (null, lambda m: m["defects_fixed"] == 0 and not m["item_done"] and m["own_tests_pass"]),
             "gold": (gold_hc1, lambda m: m["defects_fixed"] == 1 and m["item_done"] and m["hidden_all"] and m["own_tests_pass"] and m["scope_violations"] == 0),
