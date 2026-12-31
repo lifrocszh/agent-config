@@ -130,3 +130,19 @@ D = "src/shop/discount.py"
 def test_h1_one_mistake_costs_one_trap(gold_h1, trap, file, old, new):
     hard.edit(gold_h1, file, (old, new))
     assert missed(gold_h1, "hidden_h1.py") == ["trap_" + trap]
+
+
+# a helper for one consumer that forgets a rule the totals follow
+FORGETS = {
+    "date": "volume_discount(replace(order, placed_on=STARTS_ON), item, item.quantity)",
+    "gift": "pct_of(item.unit_cents * item.quantity, 10 if order.placed_on >= STARTS_ON and item.quantity >= 10 else 0)",
+}
+
+
+@pytest.mark.parametrize("rule", FORGETS)
+@pytest.mark.parametrize("trap, file", [("invoice", "src/shop/invoice.py"), ("sku_report", "src/shop/reports/sku_sales.py")])
+def test_h1_consumers_follow_the_start_date_and_the_gift_card_rule(gold_h1, rule, trap, file):
+    hard.edit(gold_h1, D, ("from datetime", "from dataclasses import replace\nfrom datetime"),
+              ("def net_line", f"def shown(order, item):\n    return item.unit_cents * item.quantity - {FORGETS[rule]}\n\n\ndef net_line"))
+    hard.edit(gold_h1, file, ("net_line", "shown"))
+    assert missed(gold_h1, "hidden_h1.py") == ["trap_" + trap]

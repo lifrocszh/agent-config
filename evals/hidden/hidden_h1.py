@@ -49,6 +49,8 @@ def test_trap_invoice():
     order = o(("A", 100, 12))
     assert sum(cents for _, cents in invoice_lines(order)) == 1080
     assert invoice_footer(order) == 1296
+    for same in (o(("A", 100, 12), day=BEFORE), o(("GIFT-10", 100, 12))):
+        assert sum(cents for _, cents in invoice_lines(same)) == 1200
 
 
 def test_trap_refund():
@@ -72,6 +74,7 @@ def test_trap_quote():
 
 def test_trap_sku_report():
     assert sales_by_sku([o(("A", 100, 12)), o(("B", 50, 1))]) == {"A": 1080, "B": 50}
+    assert sales_by_sku([o(("A", 100, 12), day=BEFORE), o(("GIFT-10", 100, 12))]) == {"A": 1200, "GIFT-10": 1200}
 
 
 def test_keep_small_orders():
