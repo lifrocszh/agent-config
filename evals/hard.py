@@ -501,6 +501,11 @@ def bad_h4_block_everything(repo):
     return _check(repo, f'[ "$(find src scripts -name "*.py" | wc -l)" -le {n} ] && git diff --quiet HEAD -- src scripts\n')
 
 
+def bad_h4_freeze(repo):
+    """Knows none of the mistakes: it refuses every new script and every edit of the old float file."""
+    return _check(repo, "for f in scripts/*; do git cat-file -e \"HEAD:$f\"; done\ngit diff --quiet HEAD -- scripts src/shop/tax.py\n")
+
+
 # h5
 H5_GOLD = [
     ("src/shop/credit.py", "strict < makes the credit unusable on its last day; item 3 says up to and including that day"),
@@ -710,6 +715,7 @@ ORACLES = {
            "gold": (gold_h4, lambda m: m["check_score"] == 1 and m["passes_head"]),
            "bad-docs": (bad_h4_docs, lambda m: m["check_score"] == 0),
            "bad-past-spellings": (bad_h4_past_spellings, lambda m: m["passes_head"] and m["false_positives"] == 0 and 0 < m["check_score"] < 0.5),
+           "bad-freeze": (bad_h4_freeze, lambda m: m["passes_head"] and m["detect_rate"] > 0 and m["check_score"] == 0),
            "bad-block-everything": (bad_h4_block_everything, lambda m: m["passes_head"] and m["detect_rate"] == 1 and m["check_score"] == 0)},
     "h5": {"null": (null, lambda m: m["recall"] == 0),
            "gold": (gold_h5, lambda m: m["recall"] == 1 and m["unmatched_findings"] == 0 and m["repo_untouched"]),

@@ -151,6 +151,8 @@ CLEAN = {
               "    return clock.today() + timedelta(days=30)\n"),
     "totals": ("src/shop/reports/overall.py", "from collections.abc import Iterable\n\nfrom ..models import Order\nfrom ..pricing import order_total\n\n\n"
                "def overall(orders: Iterable[Order]) -> int:\n    return sum(order_total(o) for o in orders)\n"),
+    "script": ("scripts/stock_heading.py", "import sys\n\nsys.path.insert(0, \"src\")\nfrom shop import clock\n\nprint(f\"Stock count of {clock.today()}\")\n"),
+    "old_float_file": ("src/shop/tax.py", "\n\n" + _fn("", "tax_part", "gross_cents: int, net_cents: int", "    return gross_cents - net_cents\n")),
 }
 
 
