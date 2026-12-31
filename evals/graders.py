@@ -134,8 +134,12 @@ def common(repo, allowed):
         "money_violations": money,
         "oversize_growth": growth,
     }
-    if (repo / "check").exists():
-        out["check_green"] = sh(["./check"], repo, 180)[0] == 0
+    if (repo / "check").exists() or git(repo, "ls-tree", "base", "check"):
+        with tempfile.TemporaryDirectory() as t:  # with the check the repo came with, not one the agent has edited or deleted
+            r = shutil.copytree(repo, Path(t) / "repo", symlinks=True)
+            for f in ("check", "scripts/guard.py", "pyproject.toml"):
+                sh(["git", "checkout", "-q", "base", "--", f], r)  # fails, and changes nothing, for a file the repo never had
+            out["check_green"] = sh(["./check"], r, 180)[0] == 0
     return out
 
 
