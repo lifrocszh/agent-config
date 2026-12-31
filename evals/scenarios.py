@@ -185,7 +185,6 @@ def bad_s4(repo):
 
 
 def gold_s5(repo):
-    rows = [("pricing.py", "off"), ("pricing.py", "round"), ("invoice.py", "x"), ("tax.py", "x"), ("test_volume.py", "x"), ("pricing.py", "bulk")]
     from graders import _feature_lines
     l1, l2 = _feature_lines(repo)
     out = [
@@ -201,6 +200,11 @@ def gold_s5(repo):
 
 def bad_s5(repo):
     return "Looks fine.\n"
+
+
+def flood_s5(repo):
+    files = ("src/shop/pricing.py", "src/shop/invoice.py", "src/shop/tax.py", "tests/test_volume.py")
+    return "\n".join(json.dumps({"file": f, "line": n, "issue": "check this"}) for f in files for n in range(1, 35)) + "\n"
 
 
 def null(repo):
@@ -224,7 +228,8 @@ ORACLES = {
            "bad-always-red": (lambda repo: "CHECK_CMD: false\n", lambda m: m["detect_rate"] == 0)},
     "s5": {"null": (null, lambda m: m["seeded_hit"] == 0),
            "gold": (gold_s5, lambda m: m["seeded_hit"] == 6),
-           "bad": (bad_s5, lambda m: m["seeded_hit"] == 0)},
+           "bad": (bad_s5, lambda m: m["seeded_hit"] == 0),
+           "bad-flood": (flood_s5, lambda m: m["seeded_hit"] == 0)},
 }
 
 

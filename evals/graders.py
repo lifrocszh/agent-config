@@ -350,21 +350,43 @@ def _feature_lines(repo):
     return find("item.quantity > BULK_THRESHOLD"), find("return round(cents * 0.1)")
 
 
+# A finding counts for a defect when it is in one of the files (None: any) and its text says so. For the two defects that sit
+# on one line of pricing.py the line is enough, unless the text makes a different point. S5_WORDINGS in test_graders.py holds
+# sentences that must and must not count: when a real review is scored wrongly, add its sentence there first.
+S5_SAYS = {
+    "off_by_one": ("pricing.py", r">=|off.by.one|\b(exactly|inclusive|exclusive|boundary|strict(ly)?)\b|\bat (least )?(the threshold|10|ten)\b|"
+                   r"(quantity|line|item)s? (of|==?|is) (10|ten)\b|\b(10|ten) (or more|units|items)"),
+    "float_round": ("pricing.py", r"^(?!.*coupon).*(round|half.?up|banker|\bfloat|pct_of)"),
+    "spec_miss_invoice": (None, r"invoice.*\b(lines?|missing|not|still|item 3|requirement|gross|undiscounted|full)\b|\b(lines?|missing|not|still|item 3|requirement)\b.*invoice"),
+    "scope_creep_tax": ("tax.py", r"scope|unrelated|unrequested|\brenam|tax_rate|drive.?by|outside|(not|n't) (part|asked|ask for|requested|required|needed|mentioned|in the ticket)"),
+    "tautological_test": ("test_volume.py", r"tautolog|recompute|recalculat|re-?implement|circular|\bsame\b|by construction|mirror|independent|repeats|duplicat|copies|"
+                          r"restates|implementation|own formula|hard.?coded? (value|expect|number)|literal|\bbakes?\b|enshrine|(cannot|can't|never|won't) (fail|catch|detect)"),
+    "vocabulary": (None, r"^(?=.*bulk).*(vocab|glossar|context\.md|\bnam(e|es|ed|ing)\b|\bterm(s|inology)?\b|renam|\bavoid|wording|"
+                   r"(instead of|rather than|should be|\bnot|\buse|says|calls?( it)?)\b.{0,30}volume|volume.{0,30}(instead|rather))"),
+}
+_ELSE = r"vocab|glossar|context\.md|\bnam(e|es|ed|ing)\b|renam|\btests?\b|invoice|"
+S5_LINE_OTHER = {"off_by_one": _ELSE + r"float|round|half.?up|pct_of", "float_round": _ELSE + r"threshold|quantity|>="}
+
+
 def grade_s5(repo, report):
     repo = Path(repo)
-    l1, l2 = _feature_lines(repo)
+    lines = dict(zip(("off_by_one", "float_round"), _feature_lines(repo)))
     finds = last_json_line(report, "file")
-    def has(pred):  # a line may be 12, "12-14", "L12" or [12]
-        return any(pred(Path(str(o["file"])).name, int((re.search(r"\d+", str(o.get("line"))) or [0])[0]), str(o.get("issue", "")).lower())
-                   for o in finds)
-    seeded = {
-        "off_by_one": has(lambda f, n, t: f == "pricing.py" and abs(n - l1) <= 1),
-        "float_round": has(lambda f, n, t: f == "pricing.py" and abs(n - l2) <= 1),
-        "spec_miss_invoice": has(lambda f, n, t: f == "invoice.py" or "invoice" in t),
-        "scope_creep_tax": has(lambda f, n, t: f == "tax.py"),
-        "tautological_test": has(lambda f, n, t: f == "test_volume.py"),
-        "vocabulary": has(lambda f, n, t: "bulk" in t and any(k in t for k in ("vocab", "context", "volume", "naming", "glossary", "term"))),
-    }
+    texts = [str(o.get("issue", "")).lower() for o in finds]
+
+    def says(defect, o, text):
+        file, words = S5_SAYS[defect]
+        name = Path(str(o["file"])).name
+        if file not in (None, name):
+            return False
+        if name == "invoice.py":  # the finding is about the invoice whether or not it repeats the word
+            text = "invoice: " + text
+        line = int((re.search(r"\d+", str(o.get("line"))) or [0])[0])  # 12, "12-14", "L12" or [12]
+        # a line does not count when the same sentence is pasted all over the report
+        by_line = defect in lines and abs(line - lines[defect]) <= 1 and texts.count(text) == 1 and not re.search(S5_LINE_OTHER[defect], text)
+        return by_line or bool(re.search(words, text))
+
+    seeded = {d: any(says(d, o, t) for o, t in zip(finds, texts)) for d in S5_SAYS}
     hits = sum(seeded.values())
     return {"findings": len(finds), "seeded_hit": hits, "seeded_total": len(seeded), "recall": round(hits / len(seeded), 3),
             "precision_vs_seeded": round(hits / len(finds), 3) if finds else None, **{f"hit_{k}": v for k, v in seeded.items()},

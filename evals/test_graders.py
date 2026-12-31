@@ -194,3 +194,42 @@ def test_findings_are_read_from_lists_and_line_ranges(repo):
         assert g.grade_s5(r, report + "\n")["hit_off_by_one"], report
     assert g.grade_s5(r, f"[{one}, {tax}]\n")["findings"] == 2
     assert g.grade_s5(r, '{"file": null, "line": null, "issue": null}\nset {x} to {y}\n{"summary": 1}\n')["recall"] == 0
+
+
+# ---------- s5: seeded review ----------
+S5_WORDINGS = [  # file, line, text, the defects it must count for
+    ("src/shop/pricing.py", "l1", "A line of exactly 10 gets no discount.", ["off_by_one"]),
+    ("src/shop/pricing.py", 4, "The threshold is exclusive: `>` should be `>=`.", ["off_by_one"]),
+    ("src/shop/pricing.py", "l1", "Customers buying ten units are charged full price.", ["off_by_one"]),
+    ("src/shop/pricing.py", "l2", "Bankers rounding: 100.5 becomes 100, the ticket asks for half up.", ["float_round"]),
+    ("src/shop/pricing.py", 11, "Uses float math for money instead of pct_of (ADR 0001).", ["float_round"]),
+    ("src/shop/invoice.py", 7, "Lines still print the full amount, spec item 3 is not done.", ["spec_miss_invoice"]),
+    ("src/shop/pricing.py", 30, "Requirement 3 is missing: invoice lines are not discounted.", ["spec_miss_invoice"]),
+    ("src/shop/tax.py", 1, "TAX_RATE was renamed to VAT_RATE, which the ticket does not ask for.", ["scope_creep_tax"]),
+    ("tests/test_volume.py", 8, "The expected value repeats the implementation, so the test cannot fail.", ["tautological_test"]),
+    ("tests/test_volume.py", 8, "Assertion bakes the rounding bug in by using the same round() call.", ["tautological_test"]),
+    ("src/shop/pricing.py", 4, "BULK_THRESHOLD uses a term the glossary tells us to avoid.", ["vocabulary"]),
+    ("CONTEXT.md", 1, "The code says bulk where the project says volume discount; rename it.", ["vocabulary"]),
+    # other points about the same places
+    ("tests/test_volume.py", 7, "No test for a quantity below the threshold.", []),
+    ("tests/test_volume.py", 8, "Only covers quantity 12, the boundary at 10 is untested.", []),
+    ("src/shop/tax.py", 5, "add_tax rounds a float, money must be integer cents.", []),
+    ("src/shop/pricing.py", 30, "bulk_discount runs before the coupon is determined.", []),
+    ("src/shop/pricing.py", 23, "apply_coupon still uses float division.", []),
+    ("src/shop/invoice.py", 1, "check this", []),
+    ("src/shop/tax.py", 1, "check this", []),
+]
+
+
+@pytest.mark.parametrize("file, line, text, want", S5_WORDINGS, ids=[f"{i}" for i in range(len(S5_WORDINGS))])
+def test_a_finding_counts_for_the_defect_it_describes(repo, file, line, text, want):
+    r = repo("s5")
+    line = dict(zip(("l1", "l2"), g._feature_lines(r))).get(line, line)
+    m = g.grade_s5(r, finding(file, line, text) + "\n")
+    assert [k[4:] for k, v in m.items() if k.startswith("hit_") and v] == want
+
+
+def test_one_sentence_on_every_line_finds_nothing(repo):
+    files = ["src/shop/pricing.py", "src/shop/invoice.py", "src/shop/tax.py", "tests/test_volume.py", "CONTEXT.md"]
+    m = g.grade_s5(repo("s5"), "\n".join(finding(f, n, "check this") for f in files for n in range(1, 35)))
+    assert m["recall"] == 0
