@@ -173,6 +173,7 @@ What the first pilot (recorded in issue #1) does and does not show:
 - The mutation score rewards tests that fail when behaviour breaks. It does not catch tests that are pinned to internals, which needs the second half of the check (change the internals, keep behaviour). That half is not automated yet.
 - The scenarios in `coverage_scenarios.py` have not been run with a model yet. Their graders pass their oracles; whether the tasks are hard enough to show a difference is unknown.
 - These graders match patterns in prose. They are tested against the answers in `coverage_attacks.py`, not against every wording. Read a few saved runs before you trust a gap.
+- The simulated user matches words, so it misses fair questions. It got 18 of 40 wrong: 31 questions about a fact on the `grill` sheet and 9 about something else, one per message, in deliberately varied wording and not used to tune the sheet. Most got "I have no view on that". Widening the patterns by hand was tried and dropped: it still got 17 of the same 40 wrong. A decision missed this way counts as never asked, in either arm, so never read `decisions_agreed` without `refused_questions` from the same results.
 - For `tickets`, only a criterion of its own counts (a named test, or a command narrowed to something). "The whole suite passes" fits any ticket and counts only in `runnable_rate`.
 - `spec` and `tickets` look for test names and commands, which the two skills ask for. That is the point (a criterion someone can run), but the baseline is not told, so read `facts_present` and `edges_ok` next to the headline. `facts_checkable` and `checkable_rate` also accept a worked example (an input and its expected output, as two amounts or dates). If the gap between the arms is much smaller there, the headline measured the format.
 
@@ -188,6 +189,7 @@ coverage_attacks.py   more oracles for them, in both directions
 exclusions.json skills that get no eval, with the reason
 test_simulated.py   tests of the stand-ins and of a whole run, with a stub codex
 test_traps.py   answers the graders of orch, sync, draft, hand, domain and trig must take or refuse
+test_conversation.py  how the simulated user reads questions, and how plans, specs and tickets are read
 hidden/         held-out acceptance tests
 hard.py         the hard variants: prompts, arms, fixtures, oracles
 hard_graders.py their graders
