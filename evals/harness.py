@@ -226,7 +226,9 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
     # EVAL_* would tell the agent this is an eval; XDG_* would lead from the empty HOME back to the user's own config
     outer = {k: v for k, v in os.environ.items() if not k.startswith(("EVAL_", "XDG_"))}
     env = dict(outer, HOME=str(run_dir / "home"), CODEX_HOME=str(ch), UV_CACHE_DIR=uvc, TMPDIR=str(tmp), TMPPREFIX=str(tmp / "zsh"))
-    roots = [uvc]
+    handoffs = run_dir.resolve() / "home/.agent-handoffs"  # where the handoff skill saves; the sandbox skips a root that does not exist
+    handoffs.mkdir(exist_ok=True)
+    roots = [uvc, str(handoffs)]
     if sys.platform == "darwin":  # a bare `mktemp` uses the user's temp folder whatever TMPDIR says; its names are random
         roots += filter(None, [os.confstr(65537)])  # _CS_DARWIN_USER_TEMP_DIR
     if model == "x-test-2":  # the cheap worker route used by task-orchestrator: clean config, key read from the user's env file

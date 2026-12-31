@@ -293,3 +293,12 @@ def test_coverage_notices_a_trigger_case_for_a_skill_that_is_gone(tmp_path):
     assert r.returncode == 1 and "wizard" in r.stderr, r.stdout + r.stderr
     r = subprocess.run([sys.executable, harness.__file__, "coverage"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_the_agent_can_save_a_handoff_where_the_skill_says(tmp_path):
+    """`handoff` saves to ~/.agent-handoffs. The sandbox opens a folder only if it is a writable root and exists already."""
+    r, [x] = start(tmp_path, f"#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$TMPDIR/args\"\nls -d ~/.agent-handoffs > \"$TMPDIR/there\"\necho '{json.dumps(SCORED)}'\n", "s5", "base")
+    run = (tmp_path / "work" / x["run_dir"]).resolve()
+    assert (run / "tmp/there").read_text().strip() == f"{run}/home/.agent-handoffs"
+    [roots] = [a for a in (run / "tmp/args").read_text().splitlines() if a.startswith("sandbox_workspace_write.writable_roots=")]
+    assert f'"{run}/home/.agent-handoffs"' in roots and f'"{run}/home"' not in roots
