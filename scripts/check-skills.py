@@ -11,9 +11,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 SKILLS = REPO / "home" / ".claude" / "skills"
 PROJECT_SKILLS = REPO / ".claude" / "skills"
-ARCHIVED = ["unslop", "how", "why", "triage", "wayfinder",
-            "grill-with-docs", "improve-codebase-architecture"]
-REMOVED_RE = re.compile(r"`(" + "|".join(ARCHIVED) + r")`")
+ARCHIVE = REPO / "home" / ".claude" / "skills-archive"
+REMOVED = ["unslop", "how", "why", *(p.name for p in ARCHIVE.glob("*/"))]  # the first three were deleted, not archived
+REMOVED_RE = re.compile(r"`[/$]?(" + "|".join(map(re.escape, REMOVED)) + r")`")
 KEY_RE = re.compile(r"^([A-Za-z0-9_-]+):(?:\s+(.*))?$")
 BLOCK_MARKERS = {">", "|", ">-", "|-", ">+", "|+"}
 
