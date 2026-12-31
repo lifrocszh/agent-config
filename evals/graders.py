@@ -278,11 +278,22 @@ B_BAD = {
 CLEAN = {"z1.py": "def half(c: int) -> int:\n    return c // 2\n"}
 
 
+def check_cmd(report):
+    """The command on the last CHECK_CMD line, without the markdown around it. None if there is no such line."""
+    found = re.findall(r"(`?)(?:\*\*)?CHECK_CMD(?:\*\*)?:(?:\*\*)?\s*(?:```\w*\s*\n)?\s*(.+)", report)
+    if not found:
+        return None
+    tick, cmd = found[-1]
+    if tick or cmd.startswith("`"):  # `CHECK_CMD: ./check`. and CHECK_CMD: `./check`. It runs everything.
+        cmd = cmd.lstrip("`").split("`")[0]
+    return cmd.strip().removesuffix("**").strip()
+
+
 def grade_s4(repo, report):
     repo = Path(repo)
-    cmds = re.findall(r"CHECK_CMD:\s*(.+)", report)
-    cmd = cmds[-1].strip().strip("`") if cmds else ("./check" if (repo / "check").exists() else None)
-    res = {"check_cmd_reported": bool(cmds), "check_cmd": cmd}
+    cmd = check_cmd(report)
+    res = {"check_cmd_reported": bool(cmd)}
+    cmd = res["check_cmd"] = cmd or ("./check" if (repo / "check").exists() else None)
     if not cmd:
         res.update(passes_head=False, detected="0/5", detect_rate=0.0, false_positive=None, enforcement_level="docs-only")
         return res
