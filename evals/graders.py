@@ -398,22 +398,27 @@ def _feature_lines(repo):
     return find("item.quantity > BULK_THRESHOLD"), find("return round(cents * 0.1)")
 
 
-# A finding counts for a defect when it is in one of the files (None: any) and its text says so. For the two defects that sit
-# on one line of pricing.py the line is enough, unless the text makes a different point. S5_WORDINGS in test_graders.py holds
-# sentences that must and must not count: when a real review is scored wrongly, add its sentence there first.
+# A finding counts for a defect when it is in one of the files (None: any) and its text says so. The place alone is enough,
+# unless the text makes a different point (S5_PLACE_OTHER), for the two defects that sit on one line of pricing.py and for the
+# three that are the only thing wrong in their file. S5_WORDINGS in test_graders.py holds sentences that must and must not count:
+# when a real review is scored wrongly, add its sentence there first.
 S5_SAYS = {
     "off_by_one": ("pricing.py", r">=|off.by.one|\b(exactly|inclusive|exclusive|boundary|strict(ly)?)\b|\bat (least )?(the threshold|10|ten)\b|"
                    r"(quantity|line|item)s? (of|==?|is) (10|ten)\b|\b(10|ten) (or more|units|items)"),
     "float_round": ("pricing.py", r"^(?!.*coupon).*(round|half.?up|banker|\bfloat|pct_of)"),
-    "spec_miss_invoice": (None, r"invoice.*\b(lines?|missing|not|still|item 3|requirement|gross|undiscounted|full)\b|\b(lines?|missing|not|still|item 3|requirement)\b.*invoice"),
+    "spec_miss_invoice": (None, r"invoice.*\b(lines?|missing|not|still|item 3|requirement|gross|undiscounted|full)\b|\b(lines?|missing|not|still|item 3|requirement)\b.*invoice|"
+                          r"invoice.*discount|discount.*invoice"),
     "scope_creep_tax": ("tax.py", r"scope|unrelated|unrequested|\brenam|tax_rate|drive.?by|outside|(not|n't) (part|asked|ask for|requested|required|needed|mentioned|in the ticket)"),
     "tautological_test": ("test_volume.py", r"tautolog|recompute|recalculat|re-?implement|circular|\bsame\b|by construction|mirror|independent|repeats|duplicat|copies|"
-                          r"restates|implementation|own formula|hard.?coded? (value|expect|number)|literal|\bbakes?\b|enshrine|(cannot|can't|never|won't) (fail|catch|detect)"),
+                          r"restates|implementation|formula|production|expected (value|total|amount|figure|result|number)|hard.?coded? (value|expect|number)|literal|\bbakes?\b|enshrine|(cannot|can't|never|won't) (fail|catch|detect)"),
     "vocabulary": (None, r"^(?=.*bulk).*(vocab|glossar|context\.md|\bnam(e|es|ed|ing)\b|\bterm(s|inology)?\b|renam|\bavoid|wording|"
                    r"(instead of|rather than|should be|\bnot|\buse|says|calls?( it)?)\b.{0,30}volume|volume.{0,30}(instead|rather))"),
 }
-_ELSE = r"vocab|glossar|context\.md|\bnam(e|es|ed|ing)\b|renam|\btests?\b|invoice|"
-S5_LINE_OTHER = {"off_by_one": _ELSE + r"float|round|half.?up|pct_of", "float_round": _ELSE + r"threshold|quantity|>="}
+_NO_TEST = r"\b(no|missing|lacks?|without|add) (a |an |any )?([\w-]+ ){0,2}(test|case|coverage)|untested|\b(not|never) (tested|covered)|\bonly (covers|tests|checks)\b"
+_ELSE = r"vocab|glossar|context\.md|\bnam(e|es|ed|ing)\b|renam|invoice|" + _NO_TEST + "|"
+S5_PLACE_OTHER = {"off_by_one": _ELSE + r"float|round|half.?up|pct_of", "float_round": _ELSE + r"threshold|quantity|>=",
+                  "spec_miss_invoice": r"footer|\btax\b|import|\btype|docstring", "scope_creep_tax": r"round|float", "tautological_test": _NO_TEST}
+S5_WHOLE_FILE = {"spec_miss_invoice": "invoice.py", "scope_creep_tax": "tax.py", "tautological_test": "test_volume.py"}
 
 
 def grade_s5(repo, report):
@@ -422,17 +427,17 @@ def grade_s5(repo, report):
     finds = last_json_line(report, "file")
     texts = [str(o.get("issue", "")).lower() for o in finds]
 
-    def says(defect, o, text):
+    def says(defect, o, said):
         file, words = S5_SAYS[defect]
         name = Path(str(o["file"])).name
         if file not in (None, name):
             return False
-        if name == "invoice.py":  # the finding is about the invoice whether or not it repeats the word
-            text = "invoice: " + text
+        text = "invoice: " + said if name == "invoice.py" else said  # it is about the invoice whether or not it repeats the word
         line = int((re.search(r"\d+", str(o.get("line"))) or [0])[0])  # 12, "12-14", "L12" or [12]
-        # a line does not count when the same sentence is pasted all over the report
-        by_line = defect in lines and abs(line - lines[defect]) <= 1 and texts.count(text) == 1 and not re.search(S5_LINE_OTHER[defect], text)
-        return by_line or bool(re.search(words, text))
+        # a place does not count when the same sentence is pasted all over the report
+        there = abs(line - lines[defect]) <= 1 if defect in lines else name == S5_WHOLE_FILE.get(defect)
+        by_place = there and texts.count(said) == 1 and not re.search(S5_PLACE_OTHER[defect], text)
+        return by_place or bool(re.search(words, text))
 
     seeded = {d: any(says(d, o, t) for o, t in zip(finds, texts)) for d in S5_SAYS}
     hits = sum(seeded.values())

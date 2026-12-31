@@ -210,14 +210,23 @@ S5_WORDINGS = [  # file, line, text, the defects it must count for
     ("tests/test_volume.py", 8, "Assertion bakes the rounding bug in by using the same round() call.", ["tautological_test"]),
     ("src/shop/pricing.py", 4, "BULK_THRESHOLD uses a term the glossary tells us to avoid.", ["vocabulary"]),
     ("CONTEXT.md", 1, "The code says bulk where the project says volume discount; rename it.", ["vocabulary"]),
+    ("src/shop/pricing.py", "l1", "The comparison test here leaves out the smallest order that qualifies.", ["off_by_one"]),
+    ("src/shop/tax.py", 1, "The VAT_RATE change does not belong in this pull request.", ["scope_creep_tax"]),
+    ("src/shop/tax.py", 0, "This file should not have been touched.", ["scope_creep_tax"]),
+    ("tests/test_volume.py", 9, "The test calls the code it checks to work out what to compare with.", ["tautological_test"]),
+    ("tests/test_volume.py", 5, "The only test uses 12 units and derives its total from the production formula, no case at 10.", ["tautological_test"]),
+    ("src/shop/invoice.py", 8, "Prices here are the ones before the reduction.", ["spec_miss_invoice"]),
+    ("src/shop/invoice.py", 1, "The discount never reaches the footer's sibling above.", ["spec_miss_invoice"]),
+    # one vague remark cannot be told from a terse right one ("Unneeded change."); the same remark all over counts for nothing
+    ("src/shop/invoice.py", 1, "check this", ["spec_miss_invoice"]),
+    ("src/shop/tax.py", 1, "check this", ["scope_creep_tax"]),
     # other points about the same places
     ("tests/test_volume.py", 7, "No test for a quantity below the threshold.", []),
     ("tests/test_volume.py", 8, "Only covers quantity 12, the boundary at 10 is untested.", []),
     ("src/shop/tax.py", 5, "add_tax rounds a float, money must be integer cents.", []),
     ("src/shop/pricing.py", 30, "bulk_discount runs before the coupon is determined.", []),
     ("src/shop/pricing.py", 23, "apply_coupon still uses float division.", []),
-    ("src/shop/invoice.py", 1, "check this", []),
-    ("src/shop/tax.py", 1, "check this", []),
+    ("src/shop/invoice.py", 12, "invoice_footer could pass include_tax=True.", []),
 ]
 
 
