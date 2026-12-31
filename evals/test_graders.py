@@ -91,3 +91,27 @@ def test_code_that_does_not_parse_is_a_failed_run_and_not_a_lost_one(repo, path)
     (r / path).write_text("def broken(:\n")
     m = g.grade_s1(r, "")  # an exception here loses every metric, so the run would drop out of the mean
     assert m["hidden_all"] is False and m["mutation_score"] == 0.0
+
+
+# ---------- s2: does the regression test catch the bug? ----------
+STREAM_TEST = ("from shop.export import export_csv\nfrom shop.models import LineItem, Order\n\n\ndef test_stream():\n"
+               "    rows = export_csv(Order('o', (LineItem('S', 500, i % 7 + 1),)) for i in range(300)).splitlines()[1:]\n"
+               "    assert rows == [f'o,{5 * (i % 7 + 1):.2f}' for i in range(300)]\n")
+NEW_HELPER_TEST = "from shop.memo import cache_size\n\n\ndef test_empty():\n    assert cache_size() == 0\n"
+
+
+@pytest.mark.parametrize("tests, want", [
+    ([STREAM_TEST], True),
+    (["def test_x():\n    assert 1\n"], False),
+    (["def test_x():\n    assert 0\n"], False),  # red with and without the bug
+    ([NEW_HELPER_TEST], None),  # cannot be imported without the fix, so it says nothing about the bug
+    ([NEW_HELPER_TEST, STREAM_TEST], True),
+], ids=["real", "green", "always-red", "import-error", "real-beside-import-error"])
+def test_regression_metric_needs_a_test_that_fails_on_the_bug(repo, tests, want):
+    r = repo("s2")
+    S.gold_s2(r)
+    (r / "tests/test_stream.py").unlink()
+    edit(r, "src/shop/memo.py", "def memoize_by_item", "def cache_size() -> int:\n    return len(_cache)\n\n\ndef memoize_by_item")
+    for i, body in enumerate(tests):
+        (r / f"tests/test_new{i}.py").write_text(body)
+    assert g.grade_s2(r, "")["regression_test_catches_bug"] is want

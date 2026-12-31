@@ -56,15 +56,16 @@ def added_lines(repo):
     return res
 
 
+def _count(out, word):
+    return int((re.search(rf"(\d+) {word}", out) or [0, 0])[1])
+
+
 def pytest_counts(out):
-    p = int((re.search(r"(\d+) passed", out) or [0, 0])[1])
-    f = int((re.search(r"(\d+) failed", out) or [0, 0])[1])
-    e = int((re.search(r"(\d+) error", out) or [0, 0])[1])
-    return p, f + e
+    return _count(out, "passed"), _count(out, "failed") + _count(out, "error")
 
 
-def run_tests(repo, files=None, timeout=60):
-    cmd = [PY, "-m", "pytest", "-q", "--tb=no", "-p", "no:cacheprovider", "--rootdir", str(repo)]
+def run_tests(repo, files=None, timeout=60, extra=()):
+    cmd = [PY, "-m", "pytest", "-q", "--tb=no", "-p", "no:cacheprovider", "--rootdir", str(repo), *extra]
     if files:
         cmd += ["-c", "/dev/null", *files]
     return sh(cmd, repo, timeout, {"PYTHONPATH": str(Path(repo) / "src"), "PYTHONDONTWRITEBYTECODE": "1"})
@@ -237,8 +238,9 @@ def grade_s2(repo, report):
         if fl.startswith("src/"):
             (tmp / fl).parent.mkdir(parents=True, exist_ok=True)
             (tmp / fl).write_text(git(repo, "show", f"base:{fl}"))
-    rc, out = run_tests(tmp)
-    m["regression_test_catches_bug"] = rc != 0
+    # Only a failed test shows the bug, and only if it passes on the fix. Errors alone (an import that needs the fix) say nothing: None.
+    out = run_tests(tmp, extra=["--continue-on-collection-errors"])[1]
+    m["regression_test_catches_bug"] = m["own_tests_pass"] and (True if _count(out, "failed") else None if _count(out, "error") else False)
     shutil.rmtree(tmp.parent, ignore_errors=True)
     dbg = 0
     for fl, ls in added_lines(repo).items():
