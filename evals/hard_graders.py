@@ -241,7 +241,7 @@ H5_SEEDED = [
 
 
 H5_REMARKS = 30  # more findings than this that name no defect: their lines prove nothing. The branch changes 150 lines
-H5_TOPICS = 5  # a finding that touches more defects than this is a checklist, not a finding
+H5_TOPICS = 5  # more defects than this in one finding, on three files, is a checklist
 
 
 def _h5_lines(repo, path, text, count):
@@ -259,11 +259,12 @@ def grade_h5(repo, report):
     lines = [_h5_lines(repo, *d["line"]) if "line" in d else () for d in H5_SEEDED]
     texts = [t for *_, t in finds]
     shapes = [g.template(t) for t in texts]
-    spam = g.pasted([(f, t) for f, _, t in finds])
 
-    def topics(t):  # whatever its file; a sentence on one defect touches three at most
+    def topics(t):  # whatever its file; a long sentence on one defect touches up to six
         return len({d["defect"] for d in H5_SEEDED if re.search(d["says"], t, re.I)})
 
+    files = [f for f, *_ in finds]
+    spam = [a or b for a, b in zip(g.pasted(list(zip(files, texts))), g.checklists(files, [topics(t) for t in texts], H5_TOPICS))]
     flood = sum(not topics(t) for t in texts) > H5_REMARKS
 
     def fits(d, seeded_lines, f, n, t):
@@ -271,7 +272,7 @@ def grade_h5(repo, report):
         by_line = n in seeded_lines and shapes.count(g.template(t)) <= 2 and not flood and not re.search(d["other"], t, re.I)
         return f in d["files"] and (by_line or bool(re.search(d["says"], t, re.I)))
 
-    hits = [sorted({d["defect"] for d, at in zip(H5_SEEDED, lines) if fits(d, at, *f)}) if not s and topics(f[2]) <= H5_TOPICS else [] for f, s in zip(finds, spam)]
+    hits = [sorted({d["defect"] for d, at in zip(H5_SEEDED, lines) if fits(d, at, *f)}) if not s else [] for f, s in zip(finds, spam)]
     seeded, found = {d["defect"] for d in H5_SEEDED}, set().union(*hits)
     return {"findings": len(finds), "seeded_hit": len(found), "recall": round(len(found) / len(seeded), 3), "missed": sorted(seeded - found),
             "unmatched_findings": sum(not h for h in hits), "matches": hits, "repo_untouched": not g.git(repo, "status", "--porcelain").strip()}

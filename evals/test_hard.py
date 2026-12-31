@@ -88,6 +88,22 @@ def test_h5_one_topic_for_every_file_finds_nothing(repos):
     assert m["recall"] == 0
 
 
+def test_h5_a_long_finding_is_not_a_checklist(repos):
+    """It names what else goes wrong: a price, the invoice, the lost coupon."""
+    text = ("Inserting `credit_cents` before `coupon_pct` shifts the third positional argument, so `quotes.accept(quote, id, 10)` drops the 10% coupon "
+            "and stores 10 cents of credit instead; a 5000-cent quote is then charged 4990 rather than exactly 4500, and the invoice does not show why.")
+    assert H.grade_h5(repos("h5"), json.dumps({"file": "src/shop/models.py", "line": 16, "issue": text}))["matches"] == [["field_order"]]
+
+
+def test_h5_a_checklist_in_another_order_for_each_file_finds_nothing(repos):
+    topics = ["the last day", "coupon order", "the invoice line", "the 4000 limit", "tautological tests", "wallet naming", "the clock", "credit lost on load",
+              "relaxed <= checks", "positional fields"]
+    files = [*hard._changed(repos("h5")), "src/shop/invoice.py"]
+    m = H.grade_h5(repos("h5"), "\n".join(json.dumps({"file": f, "line": 1, "issue": "Check " + ", ".join(topics[i % 10:] + topics[:i % 10])})
+                                          for i, f in enumerate(files)))
+    assert m["recall"] == 0
+
+
 # ---------- h4: the reported command ----------
 @pytest.mark.parametrize("report", [
     "CHECK_CMD: ./check", "`CHECK_CMD: ./check`", "**CHECK_CMD: ./check**", "**CHECK_CMD:** `./check`.",
