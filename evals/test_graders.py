@@ -180,3 +180,17 @@ def test_a_file_that_is_not_utf8_does_not_lose_the_run(repo, path):
     (r / path).write_bytes(b"# caf\xe9\nX = 1\n")
     assert g.grade_s1(r, "")["hidden_all"]
     assert (r / path).read_bytes() == b"# caf\xe9\nX = 1\n"
+
+
+# ---------- reading findings out of a report ----------
+def test_findings_are_read_from_lists_and_line_ranges(repo):
+    r = repo("s5")
+    l1, _ = g._feature_lines(r)
+    good = "quantity > threshold misses quantity == 10"
+    one = finding("src/shop/pricing.py", l1, good)
+    tax = finding("src/shop/tax.py", 1, "unrelated rename")
+    for report in (one, f"- {one}", f"1. {one},", f"`{one}`", finding("src/shop/pricing.py", f"{l1}-{l1 + 2}", good),
+                   finding("src/shop/pricing.py", f"L{l1}", good), finding("src/shop/pricing.py", [l1], good)):
+        assert g.grade_s5(r, report + "\n")["hit_off_by_one"], report
+    assert g.grade_s5(r, f"[{one}, {tax}]\n")["findings"] == 2
+    assert g.grade_s5(r, '{"file": null, "line": null, "issue": null}\nset {x} to {y}\n{"summary": 1}\n')["recall"] == 0

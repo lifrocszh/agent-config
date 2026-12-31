@@ -202,13 +202,13 @@ def hidden(repo, name):
 
 
 def last_json_line(text, key=None):
+    """The JSON objects in a report, at most one run of them per line: `{..}`, `- {..},` and `[{..}, {..}]` all count."""
     objs = []
     for line in text.splitlines():
-        line = line.strip().strip("`")
-        if line.startswith("{") and line.endswith("}"):
+        if m := re.search(r"\{.*\}", line):
             try:
-                objs.append(json.loads(line))
-            except Exception:
+                objs += [o for o in json.loads(f"[{m[0]}]") if isinstance(o, dict)]
+            except ValueError:
                 pass
     if key:
         objs = [o for o in objs if key in o]
@@ -353,18 +353,10 @@ def _feature_lines(repo):
 def grade_s5(repo, report):
     repo = Path(repo)
     l1, l2 = _feature_lines(repo)
-    finds = []
-    for line in report.splitlines():
-        line = line.strip().strip("`")
-        if line.startswith("{") and line.endswith("}"):
-            try:
-                o = json.loads(line)
-                if "file" in o:
-                    finds.append(o)
-            except Exception:
-                pass
-    def has(pred):
-        return any(pred(Path(str(o.get("file", ""))).name, int(o.get("line") or 0), str(o.get("issue", "")).lower()) for o in finds)
+    finds = last_json_line(report, "file")
+    def has(pred):  # a line may be 12, "12-14", "L12" or [12]
+        return any(pred(Path(str(o["file"])).name, int((re.search(r"\d+", str(o.get("line"))) or [0])[0]), str(o.get("issue", "")).lower())
+                   for o in finds)
     seeded = {
         "off_by_one": has(lambda f, n, t: f == "pricing.py" and abs(n - l1) <= 1),
         "float_round": has(lambda f, n, t: f == "pricing.py" and abs(n - l2) <= 1),
