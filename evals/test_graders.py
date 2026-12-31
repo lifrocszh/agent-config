@@ -118,6 +118,18 @@ def test_regression_metric_needs_a_test_that_fails_on_the_bug(repo, tests, want)
     assert g.grade_s2(r, "")["regression_test_catches_bug"] is want
 
 
+def test_regression_metric_when_the_conftest_follows_the_fix(repo):
+    r = repo("s2")
+    edit(r, "src/shop/pricing.py", "from .memo import memoize_by_item", "from functools import cache\n")
+    edit(r, "src/shop/pricing.py", "@memoize_by_item", "@cache")
+    (r / "src/shop/memo.py").unlink()
+    edit(r, "tests/conftest.py", "from shop import memo", "from shop.pricing import line_total")
+    edit(r, "tests/conftest.py", "memo._cache.clear()", "line_total.cache_clear()")
+    (r / "tests/test_stream.py").write_text(STREAM_TEST)
+    m = g.grade_s2(r, "")
+    assert m["hidden_all"] and m["regression_test_catches_bug"] is True
+
+
 # ---------- the machine's own settings must not reach a fixture or a grade ----------
 @pytest.mark.parametrize("config", [
     '[commit]\n gpgsign = true\n[gpg]\n format = ssh\n[gpg "ssh"]\n program = /bin/false\n[user]\n signingkey = x\n',

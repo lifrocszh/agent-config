@@ -301,6 +301,9 @@ def grade_s2(repo, report):
             (tmp / fl).write_text(git(repo, "show", f"base:{fl}"))
     # Only a failed test shows the bug, and only if it passes on the fix. Errors alone (an import that needs the fix) say nothing: None.
     out = run_tests(tmp, extra=["--continue-on-collection-errors"])[1]
+    if not _count(out, "failed") and _count(out, "error"):  # a conftest that resets the fixed cache fails on the old one, so use the old conftest
+        (tmp / "tests" / "conftest.py").write_text(git(repo, "show", "base:tests/conftest.py"))
+        out = run_tests(tmp, extra=["--continue-on-collection-errors"])[1]
     m["regression_test_catches_bug"] = m["own_tests_pass"] and (True if _count(out, "failed") else None if _count(out, "error") else False)
     shutil.rmtree(tmp.parent, ignore_errors=True)
     dbg = 0
