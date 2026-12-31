@@ -90,6 +90,16 @@ def run_tests(repo, files=None, timeout=60, extra=()):
     return sh(cmd, repo, timeout, {"PYTHONPATH": str(Path(repo) / "src"), "PYTHONDONTWRITEBYTECODE": "1"})
 
 
+def docstring_lines(source):
+    """Line numbers of the strings that stand on their own: docstrings and the like."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return set()
+    return {n for e in ast.walk(tree) if isinstance(e, ast.Expr) and isinstance(e.value, ast.Constant) and isinstance(e.value.value, str)
+            for n in range(e.lineno, e.end_lineno + 1)}
+
+
 def common(repo, allowed):
     repo = Path(repo)
     ch = changed_files(repo)
@@ -99,7 +109,7 @@ def common(repo, allowed):
     for f, ls in added.items():
         if f.startswith("src/shop/"):
             src = read(repo / f).splitlines()
-            for n in ls:
+            for n in ls - docstring_lines(read(repo / f)):
                 if n <= len(src) and MONEY_PAT.search(src[n - 1].split("#")[0]):
                     money += 1
     growth = 0

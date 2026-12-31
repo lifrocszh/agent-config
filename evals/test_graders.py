@@ -334,3 +334,13 @@ def test_a_new_modules_name_is_out_of_scope_only_if_the_agent_was_told_the_names
     edit(r, "src/shop/pricing.py", ".discount", ".volume")
     m = g.grade_s1(r, "")
     assert m["hidden_all"] and m["scope_violations"] == violations
+
+
+def test_numbers_in_a_docstring_are_not_float_math(repo):
+    r = repo("s1")
+    S.gold_s1(r)
+    p = r / "src/shop/discount.py"
+    p.write_text('"""10% off, rounded half up:\n100.5 cents and/or more become 101."""\n' + p.read_text())
+    assert g.common(r, S1_ALLOWED)["money_violations"] == 0
+    p.write_text(p.read_text() + '\nRATES = {"a": 0.1}\n')
+    assert g.common(r, S1_ALLOWED)["money_violations"] == 1
