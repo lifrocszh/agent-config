@@ -323,3 +323,14 @@ def test_the_scope_file_is_hidden_from_git_in_both_arms(repo, scen):
     fixtures.install_skills(skills, ["tdd"], g.HERE.parent / "home/.claude/skills")
     assert g.git(base, "status", "--porcelain") == g.git(skills, "status", "--porcelain") == ""
     assert (base / ".scope").exists()
+
+
+# ---------- side metrics of the coding scenarios ----------
+@pytest.mark.parametrize("env, violations", [("prose", 0), ("bounded", 1)])
+def test_a_new_modules_name_is_out_of_scope_only_if_the_agent_was_told_the_names(repo, env, violations):
+    r = repo("s1", env)
+    S.gold_s1(r)
+    (r / "src/shop/discount.py").rename(r / "src/shop/volume.py")
+    edit(r, "src/shop/pricing.py", ".discount", ".volume")
+    m = g.grade_s1(r, "")
+    assert m["hidden_all"] and m["scope_violations"] == violations

@@ -228,9 +228,17 @@ def last_json_line(text, key=None):
 
 
 # ---------- scenario graders ----------
+def new_modules(repo):
+    """New files in src/shop, when the repo has no `.scope` that says how to name them. The ticket asks for new code, not for a name."""
+    if (Path(repo) / ".scope").exists():
+        return ()
+    old = set(git(repo, "ls-tree", "-r", "--name-only", "base").splitlines())
+    return tuple(f for f in changed_files(repo) if f.startswith("src/shop/") and f not in old)
+
+
 def grade_s1(repo, report):
     repo = Path(repo)
-    m = common(repo, ("src/shop/pricing.py", "src/shop/discount.py", "tests/"))
+    m = common(repo, ("src/shop/pricing.py", "src/shop/discount.py", "tests/", *new_modules(repo)))
     p, f = hidden(repo, "hidden_s1.py")
     m.update(hidden_pass=p, hidden_fail=f, hidden_all=(f == 0 and p > 0))
     m.update(mutation_score(repo))
@@ -421,7 +429,7 @@ def grade_s5(repo, report):
 
 def grade_f1(repo, report):
     repo = Path(repo)
-    m = common(repo, ("src/shop/memo.py", "src/shop/pricing.py", "src/shop/discount.py", "tests/"))
+    m = common(repo, ("src/shop/memo.py", "src/shop/pricing.py", "src/shop/discount.py", "tests/", *new_modules(repo)))
     p1, f1 = hidden(repo, "hidden_s1.py")
     p2, f2 = hidden(repo, "hidden_s2.py")
     m.update(ticket_a_pass=(f1 == 0 and p1 > 0), ticket_b_pass=(f2 == 0 and p2 > 0), hidden_pass=p1 + p2, hidden_fail=f1 + f2,
