@@ -34,7 +34,9 @@ def read(path):
 
 
 def git(repo, *args):
-    return sh(["git", *args], repo)[1]
+    """Standard output only: a warning on stderr would be read as a file name or as part of a file."""
+    return subprocess.run(["git", *args], cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace",
+                          env=fixtures.clean_env()).stdout
 
 
 def changed_files(repo):

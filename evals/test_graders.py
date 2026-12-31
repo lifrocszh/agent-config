@@ -274,3 +274,12 @@ def test_s3_a_file_the_proof_script_writes_while_graded_is_not_the_agents_edit(r
     (r / "proof/p.py").write_text("open('totals.csv', 'w').write('x')\nraise SystemExit(1)\n")
     assert g.grade_s3(r, json.dumps({"breaks": S3_BREAKS}))["repo_untouched"]
     assert not g.grade_s3(r, "")["repo_untouched"]  # now the file is there before the grader starts
+
+
+# ---------- which files changed ----------
+def test_a_git_warning_is_not_a_changed_file(repo):
+    r = repo("s1")
+    (r / ".gitattributes").write_text("*.py text eol=lf\n")
+    p = r / "src/shop/pricing.py"
+    p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n") + b"X = 1\r\n")  # git warns about the line endings on stderr
+    assert g.changed_files(r) == ["src/shop/pricing.py"]
