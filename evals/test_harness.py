@@ -123,6 +123,8 @@ def test_the_gate_points_out_runs_from_two_versions_of_the_evals(tmp_path):
     assert code == 0 and "NOTE: s3/skill/m: its runs and those of base come from 2 versions of evals/" in out, out
     code, out = gate(tmp_path / "regraded", rec("base", 3, 0.5, evals_version="a"), rec("skill", 3, 0.9, evals_version="a", regraded_with="b"))
     assert code == 0 and "come from 2 versions of evals/" in out, out
+    for cmd in (["summary"], ["report", "s3"]):  # not only the gate
+        assert "come from 2 versions of evals/" in cli(tmp_path, [], *cmd)[1], cmd
 
 
 def test_the_version_of_the_evals_covers_every_file_that_can_change_a_score(tmp_path, monkeypatch):
@@ -375,8 +377,8 @@ def test_a_run_that_starts_after_ctrl_c_ends_at_once(tmp_path, monkeypatch):
     assert time.time() - t0 < 10
 
 
-@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
-def test_ctrl_c_or_a_closed_terminal_stops_codex(tmp_path, sig):
+@pytest.mark.parametrize("sig, again", [(signal.SIGINT, 0), (signal.SIGTERM, 0), (signal.SIGHUP, 0), (signal.SIGINT, 2)])
+def test_ctrl_c_or_a_closed_terminal_stops_codex(tmp_path, sig, again):
     """The agent has a session of its own, so the terminal no longer passes these on to it."""
     code = 'import sys, harness; from pathlib import Path\nharness.validate_scenarios = lambda s: True\nharness.need_executor = lambda m: None\n' \
            'harness.CODEX = sys.argv.pop(1)\nharness.main()'
@@ -390,7 +392,10 @@ for pid in (os.getpid(), child.pid):
 try:
     child.wait()
 except KeyboardInterrupt:
+    import signal, time
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     child.kill()
+    time.sleep({1 if again else 0})
 """)
     stub.chmod(0o755)
     p = subprocess.Popen([sys.executable, "-c", code, str(stub), "run", "s5", "--arms", "base", "--reps", "3", "--jobs", "2"], cwd=Path(harness.__file__).parent,
@@ -402,6 +407,9 @@ except KeyboardInterrupt:
             break
         time.sleep(0.1)
     p.send_signal(sig)
+    for _ in range(again):  # an impatient user: it used to end the clean-up, and codex ran on
+        time.sleep(0.5)
+        p.send_signal(sig)
     try:
         assert p.wait(15) != 0
     finally:
@@ -410,3 +418,23 @@ except KeyboardInterrupt:
             os.kill(q, 9)
         p.kill()
     assert len(pids) == 4 and not left and len(list(tmp_path.glob("pid.*"))) == 4 and not (tmp_path / "results").exists()
+
+
+@pytest.mark.parametrize("scenario", ["s1", "f1", "orch", "h1"])
+def test_the_lock_file_of_uv_run_is_not_an_edit(tmp_path, scenario):
+    """An agent that runs its tests with `uv run` leaves uv.lock behind. That counted as a file outside its ticket."""
+    import graders
+    repo = tmp_path / "repo"
+    harness.build_repo(repo, scenario, next(iter(harness.S.SCENARIOS[scenario]["arms"])))
+    before = graders.changed_files(repo), graders.git(repo, "status", "--porcelain")
+    (repo / "uv.lock").write_text("version = 1\n")
+    assert (graders.changed_files(repo), graders.git(repo, "status", "--porcelain")) == before
+    (repo / "stray.toml").write_text("")
+    assert "stray.toml" in graders.changed_files(repo)
+
+
+def test_a_cut_off_character_does_not_lose_the_run(tmp_path):
+    """Codex was killed in the middle of writing an "é"."""
+    events = tmp_path / "events.jsonl"
+    events.write_bytes(b'{"type": "turn.completed", "usage": {"input_tokens": 5, "output_tokens": 7}}\n{"type": "item.completed", "text": "caf\xc3')
+    assert harness.process_metrics(events, 1)["tokens_out"] == 7

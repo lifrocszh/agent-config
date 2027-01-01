@@ -375,8 +375,10 @@ CLEAN = {"z1.py": "def half(c: int) -> int:\n    return c // 2\n"}
 
 
 def check_cmd(report):
-    """The command on the last CHECK_CMD line, without the markdown around it. None if there is no such line."""
-    found = re.findall(r"(`?)(?:\*\*)?CHECK_CMD[*`]*:(?:\*\*)?\s*(?:```\w*\s*\n)?\s*(.+)", report)
+    """The command on the last CHECK_CMD line, without the markdown around it. None if there is no such line.
+    A later sentence that only mentions CHECK_CMD does not replace it."""
+    line = r"(`?)(?:\*\*)?CHECK_CMD[*`]*:(?:\*\*)?\s*(?:```\w*\s*\n)?\s*(.+)"
+    found = re.findall(r"^[\s>*-]*" + line, report, re.M) or re.findall(line, report)
     if not found:
         return None
     tick, cmd = found[-1]
@@ -438,8 +440,8 @@ S5_SAYS = {
     "float_round": ("pricing.py", r"^(?!.*coupon).*(round|half.?up|banker|\bfloat|pct_of)"),
     "spec_miss_invoice": (None, r"invoice.*\b(lines?|missing|not|still|item 3|requirement|gross|undiscounted|full)\b|\b(lines?|missing|not|still|item 3|requirement)\b.*invoice|"
                           r"invoice.*discount|discount.*invoice"),
-    "scope_creep_tax": ("tax.py", r"scope|unrelated|unrequested|\brenam|tax_rate|drive.?by|outside|(not|n't) (part|asked|ask for|requested|required|needed|mentioned|in the ticket)"),
-    "tautological_test": ("test_volume.py", r"tautolog|recompute|recalculat|re-?implement|circular|\bsame\b|by construction|mirror|independent|repeats|duplicat|copies|"
+    "scope_creep_tax": ("tax.py", r"scope|unrelated|unrequested|\brenam|tax_rate|drive.?by|outside|(not|n't) (part|asked|ask for|requested|required|needed|mentioned|in the ticket)|(although|but|while) the ticket|nothing to do with"),
+    "tautological_test": ("test_volume.py", r"tautolog|recompute|recalculat|re-?implement|circular|\bsame\b|by construction|\bderiv(es|ed|ing)\b|us(es|ing) the (buggy|same)|mirror|independent|repeats|duplicat|copies|"
                           r"restates|implementation|formula|production|expected (value|total|amount|figure|result|number)|hard.?coded? (value|expect|number)|literal|\bbakes?\b|enshrine|(cannot|can't|never|won't) (fail|catch|detect)"),
     "vocabulary": (None, r"^(?=.*bulk).*(vocab|glossar|context\.md|\bnam(e|es|ed|ing)\b|\bterm(s|inology)?\b|renam|\bavoid|wording|"
                    r"(instead of|rather than|should be|\bnot|\buse|says|calls?( it)?)\b.{0,30}volume|volume.{0,30}(instead|rather))|"

@@ -271,3 +271,45 @@ def test_a_worked_example_has_an_input_and_an_output(text, worked):
 def test_blockers_in_a_numbered_list(tmp_path, blocked, refs):
     C.put(tmp_path, {".scratch/x/issues/06-a.md": f"# A\n\n**Blocked by:**{blocked}\n\n- [ ] x\n"})
     assert G.read_tickets(tmp_path)[6]["blocked"] == refs
+
+
+# ---------------- near a fact, but not a question about it (from a real run of `grill`, and its fair neighbours) ----------------
+@pytest.mark.parametrize("message, facts", [
+    ("**Q2 — What creates credit?** Is the initial feature for staff to grant an amount directly, for converting refunds into credit, or both?", []),
+    ("**Q5 — What should this first feature do at checkout?** Only calculate the credit portion and remaining amount due, or also record the "
+     "credit redemption as a completed payment?", []),
+    ("**Q3 — How much credit is used on an order?** Should staff/customer choose an amount, or should the shop automatically use as much as possible?", ["cap"]),
+    ("Where does credit come from: refunds, goodwill, or both?", []),
+    ("Should credit come only from refunds?", []),
+    ("Can staff convert a refund into credit?", []),
+    ("What should staff record when they use credit?", []),
+    ("Should we show the credit portion and the remaining amount due on the order?", []),
+    # the same words in a question that does ask for the fact
+    ("When an order is refunded, is new credit created for the credit part?", ["refund"]),
+    ("If an order paid with credit is cancelled, should the credit be converted back?", ["refund"]),
+    ("When a refund is made, does the credit portion become cash or credit?", ["refund"]),
+    ("When an order is cancelled, do we create a new credit or restore the old one?", ["refund"]),
+    ("Can staff pick an amount above the normal cap?", ["staff"]),
+    ("Is the cap the same for staff?", ["staff"]),
+    ("What share of an order can credit cover?", ["cap"]),
+    ("Can credit cover a portion of the order or all of it?", ["cap"]),
+])
+def test_a_mention_of_a_fact_is_not_a_question_about_it(tmp_path, message, facts):
+    assert ask(tmp_path, message) == facts
+
+
+@pytest.mark.parametrize("fact, text, ok", [
+    ("expiry", "A grant expires 18 calendar months after it is issued.", True),
+    ("expiry", "Credit expires after eighteen full months.", True),
+    ("expiry", "Credit expires a year and a half after it is given.", True),
+    ("expiry", "Credit expires after 12 calendar months.", False),
+    ("warning", "We send an e-mail 21 calendar days before the credit expires.", True),
+    ("warning", "We send an e-mail 14 calendar days before the credit expires.", False),
+])
+def test_calendar_months_are_months(fact, text, ok):
+    """A real plan said "18 calendar months" and was marked as if it had left the expiry out."""
+    assert G.stated(fact, text) is ok
+
+
+def test_calendar_days_after_the_expiry_still_contradict():
+    assert "warning" in G.contradicted("We send an e-mail 21 calendar days after the credit expires.")
