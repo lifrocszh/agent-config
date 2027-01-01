@@ -449,6 +449,21 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
         assert "sandbox_workspace_write.exclude_slash_tmp=true" in (tmp / "args").read_text().splitlines()
 
 
+def test_codex_keeps_the_history_its_sub_agents_inherit(tmp_path):
+    """With --ephemeral, codex-cli 0.177.4 fails to start a sub-agent in the default way: "no rollout found for thread id".
+    That held back the skills that delegate, such as code-review, and only them."""
+    (tmp_path / "repo").mkdir()
+    stub = tmp_path / "stub"
+    stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$CODEX_HOME/args"\n')
+    stub.chmod(0o755)
+    old, harness.CODEX = harness.CODEX, str(stub)
+    try:
+        harness.execute(tmp_path, tmp_path / "repo", "x", "stub", "none", 20)
+    finally:
+        harness.CODEX = old
+    assert "--ephemeral" not in (tmp_path / "codex/args").read_text().splitlines()
+
+
 def test_stub_triggers_skills(tmp_path):
     r = {k: v["metrics"] for k, v in stub_run(tmp_path, "trig", "c01,c02,c14,c15").items()}
     assert r["c01"]["triggered"] is True and r["c01"]["loaded"] == ["diagnosing-bugs"]
