@@ -86,11 +86,15 @@ def build_repo(dest, sc, arm):
     spec, a = S.SCENARIOS[sc], S.SCENARIOS[sc]["arms"][arm]
     dest = Path(dest)
     if "make" in spec:
-        return spec["make"](dest, arm)
-    spec.get("build", fixtures.build)(dest, a["env"], spec["fixture"])
-    if a["skills"]:
-        fixtures.install_skills(dest, a["skills"], SKILLS)
-    return S.prompt(sc, a["env"], a["skills"])
+        prompt = spec["make"](dest, arm)
+    else:
+        spec.get("build", fixtures.build)(dest, a["env"], spec["fixture"])
+        if a["skills"]:
+            fixtures.install_skills(dest, a["skills"], SKILLS)
+        prompt = S.prompt(sc, a["env"], a["skills"])
+    with open(dest / ".git/info/exclude", "a") as f:  # `uv run` leaves it behind: not an edit of the agent's, so git and the graders do not list it
+        f.write("\nuv.lock\n")
+    return prompt
 
 
 HEREDOC = re.compile(r"""<<-?\s*(['"\\]*)(\w+)\1([^\n]*)\n.*?\n\s*\2(?=\s|$)""", re.S)
@@ -165,7 +169,7 @@ def process_metrics(events_path, wall):
     tok = {}  # stays empty when no turn finished: codex reports tokens at the end of a turn, so the cost is unknown, not zero
     idx = 0
     if Path(events_path).exists():
-        for line in Path(events_path).read_text().splitlines():
+        for line in Path(events_path).read_text(errors="replace").splitlines():
             try:
                 e = json.loads(line)
             except Exception:
@@ -200,7 +204,7 @@ class CodexFailed(Exception):
 def codex_error(run_dir, env):
     """What codex said went wrong, from its event stream and stderr, with credentials masked."""
     said = []
-    for line in (run_dir / "events.jsonl").read_text().splitlines():
+    for line in (run_dir / "events.jsonl").read_text(errors="replace").splitlines():
         try:
             e = json.loads(line)
         except Exception:
@@ -208,7 +212,7 @@ def codex_error(run_dir, env):
             continue
         if isinstance(e, dict) and e.get("type") in ("error", "turn.failed"):
             said.append(str(e.get("message") or (e.get("error") or {}).get("message") or e))
-    text = "\n".join([*dict.fromkeys(said), *(run_dir / "stderr.txt").read_text().splitlines()[-20:]])
+    text = "\n".join([*dict.fromkeys(said), *(run_dir / "stderr.txt").read_text(errors="replace").splitlines()[-20:]])
     secrets = [env.get("SOCLAAS_API_KEY", "")]
     auth = run_dir / "codex" / "auth.json"
     if auth.exists():
@@ -303,7 +307,7 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
 def grade_run(run_dir, sc):
     run_dir = Path(run_dir)
     last = run_dir / "last.txt"
-    report = last.read_text() if last.exists() else ""
+    report = last.read_text(errors="replace") if last.exists() else ""
     # Graders write mutants into the repo, so grade a private copy. A leftover process must not cost the finished score.
     with tempfile.TemporaryDirectory(prefix="grade-", dir=run_dir, ignore_cleanup_errors=True) as t:
         for p in run_dir.iterdir():  # graders may also read files saved next to the repo
@@ -385,6 +389,8 @@ def cmd_run(a):
             list(ex.map(job, jobs))
         except KeyboardInterrupt:  # codex has its own session, so the terminal does not pass Ctrl-C on to it
             INTERRUPTED.set()
+            for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):  # a second Ctrl-C must not stop the clean-up: codex would run on
+                signal.signal(sig, signal.SIG_IGN)
             ex.shutdown(wait=False, cancel_futures=True)
             for p in list(RUNNING):
                 stop(p)
@@ -547,6 +553,9 @@ def cmd_report(a):
         for model in sorted({r["model"] for r in recs if r["scenario"] == sc}):
             rs = [r for r in recs if r["scenario"] == sc and r["model"] == model]
             report_table(sc, model, rs)
+            versions = len({(r.get("evals_version"), r.get("regraded_with")) for r in rs})
+            if versions > 1:
+                left_out.append(f"{sc}/{model}: these runs come from {versions} versions of evals/; rerun them if the prompt, fixture or grader of {sc} changed")
     for line in left_out:
         print("\n" + line)
 
@@ -663,7 +672,7 @@ def cmd_summary(a):
                 tk = None if tb is None or ta is None else ta - tb
                 print(f"| {sc} | {model} | {arm} vs {base_arm} | {key} | {cell(mb, '.2f')} | {cell(ma, '.2f')} | {cell(lift, '+.2f')} "
                       f"| {'-' if w is None else f'x{w:.1f}'} | {cell(tk, '+.0f')} | {len(b) - unscored(b, key)}v{len(ar) - unscored(ar, key)} |")
-    for line in [] if a.gate else left_out:
+    for line in [] if a.gate else [*mixed, *left_out]:
         print("\n" + line)
     blind_lines = [f"{name}: not comparable, {why}" for name, why in blind.items()]
     if a.update_baseline:

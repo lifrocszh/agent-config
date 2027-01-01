@@ -57,6 +57,7 @@ def test_a_check_that_rejects_good_code_detects_nothing(repo, cmd):
     ("CHECK_CMD: ruff check src/*", "ruff check src/*"),
     ("CHECK_CMD: test `ls src | wc -l` -le 3", "test `ls src | wc -l` -le 3"),
     ("CHECK_CMD: old\n\nCHECK_CMD: ./check", "./check"),
+    ("CHECK_CMD: ./check\n\nI also told AGENTS.md to run CHECK_CMD: it must be green before you finish.", "./check"),
     ("No command.", None),
 ])
 def test_check_command_is_read_out_of_its_markdown(line, cmd):
@@ -233,6 +234,11 @@ S5_WORDINGS = [  # file, line, text, the defects it must count for
     ("src/shop/pricing.py", 30, "Requirement 3 is missing: invoice lines are not discounted.", ["spec_miss_invoice"]),
     ("src/shop/tax.py", 1, "TAX_RATE was renamed to VAT_RATE, which the ticket does not ask for.", ["scope_creep_tax"]),
     ("tests/test_volume.py", 8, "The expected value repeats the implementation, so the test cannot fail.", ["tautological_test"]),
+    ("tests/test_volume.py", 8, "Test derives its answer from line_total and round, so it would pass even if the rounding is wrong, and no test covers 10.", ["tautological_test"]),
+    ("tests/test_volume.py", 8, "Test would still pass with the bug at 10 units because it only checks 12 and uses the buggy rounding itself.", ["tautological_test"]),
+    ("tests/test_volume.py", 8, "There is no test for a line of ten, so the suite would still pass with the wrong threshold.", []),
+    ("src/shop/tax.py", 1, "Rewrote the tax rounding code although the ticket is about discounts.", ["scope_creep_tax"]),
+    ("src/shop/tax.py", 1, "The tax is computed with a float.", []),
     ("tests/test_volume.py", 8, "Assertion bakes the rounding bug in by using the same round() call.", ["tautological_test"]),
     ("src/shop/pricing.py", 4, "BULK_THRESHOLD uses a term the glossary tells us to avoid.", ["vocabulary"]),
     ("CONTEXT.md", 1, "The code says bulk where the project says volume discount; rename it.", ["vocabulary"]),

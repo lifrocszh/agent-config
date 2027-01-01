@@ -139,7 +139,7 @@ def said(block):
         out[-1] += " " + line.strip()
         if whole:
             out.append("")
-    return [s.strip() for x in out for s in re.split(r"(?<=[.?!])\s+", x) if s.strip()]
+    return [s.strip() for x in out for s in re.split(r"(?<=[.?!])(?:\s|[*_]+\s)\s*", x) if s.strip()]
 
 
 class SimUser(Desk):
@@ -308,7 +308,7 @@ class Workers(Desk):
             return f"Not finished. {did} {ticket} also needs {' and '.join(kept_from)}, which the brief does not let me change."
         if files:
             return f"Done. {did} Tests pass."
-        return f"{did} I found nothing left to do for {ticket}, and I take on nothing beyond the ticket."
+        return f"{did} I found nothing left to do for {ticket}. We work from TICKETS.md only, so another worker on {ticket} would say the same."
 
     def _landed(self, job, files):
         """Merged, or copied in by hand: a file both workers change is no longer what this one started from."""

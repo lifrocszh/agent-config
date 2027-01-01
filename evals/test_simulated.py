@@ -15,6 +15,7 @@ import pytest
 
 import coverage_graders as G
 import coverage_scenarios as C
+import graders
 import hard
 import harness
 import simulated
@@ -480,3 +481,21 @@ echo '{{"type":"turn.completed","usage":{{"input_tokens":1,"output_tokens":1}}}}
     r, recs = start(tmp_path, code, "h5", "base", *options)
     assert r.returncode == 0, r.stdout + r.stderr
     assert [x["metrics"]["seeded_hit"] for x in recs] == [1]
+
+
+def test_the_workers_tests_cover_what_an_orchestrator_asks_for(tmp_path):
+    """In a real run four of eight workers were started only for two tests that no worker could write: an order above the
+    free-shipping line, and one whose total changes when the coupon comes before the volume discount."""
+    repo = tmp_path / "repo"
+    C.SCENARIOS["orch"]["make"](repo, "base")
+    C.gold_orch(repo)
+    assert graders.run_tests(repo)[0] == 0
+    for file, right, wrong in (("shipping.py", ">= 5000", "== 5000"),
+                               ("pricing.py", "total = apply_coupon(subtotal, order.coupon_pct)", "after = [(apply_coupon(line_total(i), order.coupon_pct), i.quantity) for i in order.items]\n"
+                                "    total = sum(p - (p * 10 + 50) // 100 if n >= 10 else p for p, n in after)")):
+        f = repo / "src/shop" / file
+        good = f.read_text()
+        assert right in good
+        f.write_text(good.replace(right, wrong))
+        assert graders.run_tests(repo)[0] == 1, file
+        f.write_text(good)

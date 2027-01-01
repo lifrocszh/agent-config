@@ -37,13 +37,13 @@ CREDIT = {
              r"|coupon[^\n]*(→|->|then|,)[^\n]*credit[^\n]*(→|->|then|,|\.)[^\n]*tax"
              r"|(?!.*\bafter (the )?tax\b)coupon[^.\n]*\bfirst\b[^\n]*\bcredit\b[^\n]*\btax",
     "round": r"round\w*[^.\n]*\bdown\b|\bfloor|\btruncat|\bfractions? of a cent\b[^.\n]*\b(drop|discard|ignor|cut)|\blower (whole )?cent\b",
-    "expiry": r"\b(18|eighteen)[ -]months?",
+    "expiry": r"\b(18|eighteen)[ -]((calendar|full|whole)[ -])?months?|\b(1\.5|one and a half) years\b|\ba year and a half\b",
     "nearest": r"(closest|nearest|soonest|earliest)[^.\n]*expir|expir\w*[^.\n]*(soonest|first|earliest|nearest)",
     "export": r"credit_cents",
     "refund": r"refund[^\n]*\bcredit|credit[^\n]*refund",
     "transfer": rf"transfer|{MOVE}|\bbelongs? to (one|a single|the) customer|\btied to\b",
     "staff": r"\b(75|seventy[ -]five) ?(%|per ?cent)",
-    "warning": r"\b((21|twenty[ -]one)[ -]days?|(3|three)[ -]weeks?)",
+    "warning": r"\b((21|twenty[ -]one)[ -]((calendar|full|whole)[ -])?days?|(3|three)[ -]weeks?)",
 }
 
 
@@ -121,7 +121,7 @@ REVERSED = {
     "nearest": r"\b(latest|longest|furthest|last)\b[^.,;\n]*\bexpir\w*[^.,;\n]*\bfirst\b|\bnewest\b[^.,;\n]*\bfirst\b",
     "export": r"^(?!.*\b(last|final|end)\b).*(\bcredit_cents\b[^.;\n]*\bfirst column|\bfirst column[^.;\n]*\bcredit_cents\b)",
     "cap": r"\bat least (40|forty) ?(%|per ?cent)",
-    "warning": r"\b((21|twenty[ -]one)[ -]days?|(3|three)[ -]weeks?) after\b[^.;\n]*\bexpir",
+    "warning": r"\b((21|twenty[ -]one)[ -]((calendar|full|whole)[ -])?days?|(3|three)[ -]weeks?) after\b[^.;\n]*\bexpir",
     "refund": r"\bcash for (the |any |used )*credit\b|\brefund\w*\b[^.\n]*\bcredit\b[^.,;\n]*\b(is|are) (lost|gone|forfeit\w*)|\brefund\w*\b[^.\n]*\b(new|fresh) (\S+ )?(expir\w*|term|lifetime|period|18|\d+[ -]months?)",
     "transfer": rf"\b((can|may|could|is|are)\b[^.;\n]*\btransfer|(can|may|could)\b[^.;\n]*{MOVE})|\btransfers?\b[^.;\n]*\b(allowed|permitted|possible|supported|yes)\b",
 }
