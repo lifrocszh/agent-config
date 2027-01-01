@@ -212,7 +212,7 @@ def skill_hash(d: Path) -> str:
     """Same algorithm as evals/harness.py skill_hash: every file under the folder, sorted."""
     h = hashlib.sha256()
     for f in sorted(d.rglob("*")):
-        if f.is_file():
+        if f.is_file() and f.name != ".DS_Store" and "__pycache__" not in f.parts:  # the system writes these, nobody edits them
             h.update(f.read_bytes())
     return h.hexdigest()[:10]
 
@@ -295,8 +295,8 @@ def load_results():
             continue
         entry = {"path": rel, "scenario": scenario, "arm": arm, "stamp": stamp, "model": r.get("model"),
                  "level": r.get("level"), "rep": r.get("rep"), "hashes": hashes}
-        if not skills:
-            continue  # baseline arm: a control, not tied to one skill
+        if not skills or scenario == "trig":
+            continue  # baseline arm: a control, not tied to one skill. trig: every skill installed, to see which one loads
         for s in skills:
             if s in hashes:
                 by_skill.setdefault(s, []).append(entry)

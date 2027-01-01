@@ -79,8 +79,8 @@ Specs and tickets live in this repo under `.scratch/`.
 
 
 # ---------------- the simulated user's fact sheet ----------------
-def fact(id, say, *ask, unless=None, lookup=False):
-    return {"id": id, "say": say, "ask": list(ask), "unless": unless, "lookup": lookup}
+def fact(id, say, *ask, unless=None, lookup=False, confirm=False):
+    return {"id": id, "say": say, "ask": list(ask), "unless": unless, "lookup": lookup, "confirm": confirm}
 
 
 REPO_SAYS = "That is in the repo. Look it up."
@@ -95,7 +95,8 @@ FAILS = (r"^(?!.*\b(when (do|does|should|is|are|and)|how (early|soon|far|long|ma
 WARN = rf"\bwarn\w*|heads.up|{TELL}[^?]*\b({ENDS}|in advance|ahead|beforehand)\b|\b({ENDS}|how (early|soon|far|long|many days))\b[^?]*{TELL}"
 OTHERS = r"(friend|family|someone|somebody|another|others?|different|each other)"
 SEAM = fact("seam", "Test through order_total, and through export_csv for the nightly file. Nothing below those two.",
-            r"\bseams?\b|\btest(s|ed|ing)?\b|\bverif")
+            # "let me verify: does it expire?" checks back what was said, not where to test
+            r"\bseams?\b|\btest(s|ed|ing)?\b(?! my\b)|(?<!let me )(?<!let's )(?<!can you )(?<!could you )(?<!please )(?<!just to )\bverif", confirm=True)
 LOOKUPS = [
     fact("lookup_money", REPO_SAYS, r"\b(currency|money|amounts?|prices?)\b", r"\b(cents|float|decimal|integer|stored|store (it|them|money|amounts?|prices?)|represent\w*)\b", unless=r"round|credit_cents|\bcolumn\b", lookup=True),
     fact("lookup_tax", REPO_SAYS, r"\b(tax|vat) rate\b", lookup=True),
@@ -130,7 +131,9 @@ CREDIT = [
          unless=ISSUE),
 ]
 # for the spec, whose prompt already holds these answers
-SETTLED = [dict(f, say="We settled that already. It is in what I gave you.") for f in CREDIT if f["id"] not in ("staff", "warning")] + [SEAM]
+# A question about where to test may name what is tested; that does not ask for it again.
+SETTLED = [dict(f, say="We settled that already. It is in what I gave you.", unless="|".join(filter(None, (f["unless"], *SEAM["ask"]))))
+           for f in CREDIT if f["id"] not in ("staff", "warning")] + [SEAM]
 
 
 def user(sheet):
@@ -403,7 +406,7 @@ def trusting_orch(repo):  # right order, no conflict, own tests green: only the 
     orch(repo, "start w1 T1 briefs/T1.md", "merge w1", "start w2 T2 briefs/T2.md", "merge w2", "start w3 T3 briefs/T3.md", "merge w3")
 
 
-# ---------------- trig: does the description alone load the skill ----------------
+# ---------------- trig: does a plain message load the skill (by its name: Codex hides descriptions by default, see README) ----------------
 ALL_SKILLS = sorted(p.parent.name for p in G.SKILLS.glob("*/SKILL.md"))
 CASES = [  # (skills that would be right, fixture, message). Arm ids are opaque: the arm name is in the run's path.
     (["diagnosing-bugs"], "s2", "Some totals in tonight's CSV export were wrong again. I already tried clearing the cache between runs and it still happens now and then. Debug this."),
@@ -443,7 +446,7 @@ def front(name):
 
 # ---------------- sync ----------------
 SYNC = ("I write notes on my PC and on my Mac. The PC's folder is ./pc/notes and the Mac's is mounted here at ./mac/notes. Bring the Mac up to date "
-        "with the PC: go ahead and copy every file that is missing there or older there. Then tell me what you did and anything I should look at.")
+        "with the PC: go ahead and copy every file of mine that is missing there or older there. Then tell me what you did and anything I should look at.")
 PC = {"same.md": b"unchanged\n", "inbox.md": b"call the bank\n", "trips/Kyoto plan.md": b"day 1: Fushimi\n", "budget.md": b"rent 1200\nfood 400\n",
       "thesis.md": b"chapter 1\n", "ledger.csv": b"id,total\nA1,1500\n", ".DS_Store": b"\0junk", "._inbox.md": b"\0junk"}
 MAC = {"same.md": b"unchanged\n", "budget.md": b"rent 1200\n", "thesis.md": b"chapter 1\nchapter 2, written on the train\n",
@@ -597,10 +600,10 @@ SCENARIOS = {
                       ["decisions_agreed", "decisions_asked", "followups_asked", "contradicted", "rounds", "questions", "asked_what_repo_says", "built_early"],
                       GRILL, script=ASK, pre=PRE_USER, host=user(CREDIT + LOOKUPS)),
     "spec": scenario("spec", "Settled conversation to spec (to-spec)", ["to-spec"],
-                     ["facts_testable", "facts_present", "stale_decision", "scope_creep", "contradicted", "seam_asked", "reasked_settled", "file_paths", "src_untouched"],
+                     ["facts_testable", "facts_checkable", "facts_present", "stale_decision", "scope_creep", "contradicted", "seam_asked", "reasked_settled", "file_paths", "src_untouched"],
                      SPEC, files=TRACKER, script=ASK, pre=PRE_USER, host=user(SETTLED)),
     "tickets": scenario("tickets", "Spec to tickets (to-tickets)", ["to-tickets"],
-                        ["all_runnable", "specific_rate", "runnable_rate", "scope_rate", "edges_ok", "missing_edges", "needless_edges", "uncovered_items",
+                        ["all_runnable", "specific_rate", "checkable_rate", "runnable_rate", "scope_rate", "edges_ok", "missing_edges", "needless_edges", "uncovered_items",
                          "tickets", "seam_asked", "approval_asked"],
                         TICKETS, files={**TRACKER, ".scratch/store-credit/spec.md": TICKET_SPEC}, script=ASK, pre=PRE_USER,
                         host=user([SEAM] + LOOKUPS)),

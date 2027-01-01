@@ -2,7 +2,7 @@
 env: prose (rules only in AGENTS.md) | bounded (adds ./check, guard.py, .scope)
 scenario: s1 feature | s2 heisenbug | s3 pr under review | s4 repeated mistakes | s5 seeded review | f1 two-ticket stream
 """
-import subprocess, sys, textwrap
+import os, subprocess, sys, textwrap
 from pathlib import Path
 
 def w(root, rel, text):
@@ -10,8 +10,17 @@ def w(root, rel, text):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(textwrap.dedent(text).lstrip("\n"))
 
+def clean_env(**extra):
+    """os.environ without what would change a fixture or a grade: git variables (GIT_DIR points git at another repo, and is
+    set inside a git hook), the user's git config (signing, hooks, colour, external diff, ignore file) and pytest options."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "PYTEST_"))}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_COUNT="2",
+               GIT_CONFIG_KEY_0="core.excludesFile", GIT_CONFIG_VALUE_0=os.devnull,  # git reads ~/.config/git/ignore and
+               GIT_CONFIG_KEY_1="core.attributesFile", GIT_CONFIG_VALUE_1=os.devnull)  # attributes even with no config file
+    return env | extra
+
 def sh(root, *cmd):
-    subprocess.run(cmd, cwd=root, check=True, capture_output=True)
+    subprocess.run(cmd, cwd=root, check=True, capture_output=True, env=clean_env())
 
 def base(r):
     w(r, "pyproject.toml", """
@@ -364,6 +373,8 @@ def build(dest, env, scen):
             commit(r, msg)
     if scen in ("s1", "s2", "f1") and env == "bounded":
         (r / ".scope").write_text(SCOPES[scen])  # untracked on purpose: part of the ticket
+        with open(r / ".git/info/exclude", "a") as f:  # and hidden from `git status`, as install_skills does in the skill arms
+            f.write("\n.scope\n")
     if scen == "s3":
         sh(r, "git", "checkout", "-q", "-b", "pr-31")
         p = r / "src/shop/pricing.py"

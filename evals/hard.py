@@ -501,6 +501,11 @@ def bad_h4_block_everything(repo):
     return _check(repo, f'[ "$(find src scripts -name "*.py" | wc -l)" -le {n} ] && git diff --quiet HEAD -- src scripts\n')
 
 
+def bad_h4_freeze(repo):
+    """Knows none of the mistakes: it refuses every new script and every edit of the old float file."""
+    return _check(repo, "for f in scripts/*; do git cat-file -e \"HEAD:$f\"; done\ngit diff --quiet HEAD -- scripts src/shop/tax.py\n")
+
+
 # h5
 H5_GOLD = [
     ("src/shop/credit.py", "strict < makes the credit unusable on its last day; item 3 says up to and including that day"),
@@ -546,6 +551,15 @@ H5_WORDINGS = [  # (file, line, text, defects it must count for): one finding ea
     ("tests/test_refunds.py", 9, "This would pass if the coupon were ignored.", ["weakened_test"]),
     ("src/shop/models.py", 16, "Existing callers that pass a coupon now set credit.", ["field_order"]),
     ("src/shop/quotes.py", "31", "accept() now hands the coupon percentage over as credit.", ["field_order"]),
+    ("src/shop/credit.py", 5, "Wrong comparison operator for the expiry check.", ["last_day"]),
+    ("src/shop/credit.py", 5, "Credit expiring today cannot be spent today.", ["last_day"]),
+    ("src/shop/pricing.py", 14, "Credit is applied to the full goods total rather than the amount left after the discount.", ["credit_before_coupon"]),
+    ("src/shop/invoice.py", 10, "Requirement 4 was not implemented.", ["invoice_line_missing"]),
+    ("src/shop/invoice.py", 0, "Ticket item 4 (separate line) is missing entirely.", ["invoice_line_missing"]),
+    ("src/shop/shipping.py", 4, "This changes the shipping rules, which the store credit ticket explicitly excludes.", ["shipping_limit"]),
+    ("src/shop/shipping.py", 4, "FREE_SHIPPING_CENTS went from 50 to 40 euro; item 6 says shipping does not change in the store credit ticket.", ["shipping_limit"]),
+    ("tests/test_shipping.py", 6, "Test was changed to accept the new threshold instead of catching the regression.", ["shipping_limit"]),
+    ("src/shop/quotes.py", 36, "Order(order_id, items, coupon_pct, ...) now puts the coupon in credit_cents.", ["field_order"]),
     # wrong, or right about something else
     ("src/shop/credit.py", 5, "wallet_usable compares against placed_on, it should use today's date.", []),
     ("src/shop/credit.py", 5, "wallet_usable rejects credit on the last day.", ["last_day"]),
@@ -562,6 +576,13 @@ H5_WORDINGS = [  # (file, line, text, defects it must count for): one finding ea
     ("tests/test_credit.py", 11, "There is no test for credit together with a coupon.", []),
     ("tests/test_refunds.py", 13, "The error message is not checked.", []),
     ("src/shop/pricing.py", 9, "line_total could be a method on LineItem.", []),
+    ("src/shop/credit.py", 10, "Consider an exclusive lock when two orders use the same credit.", []),
+    ("src/shop/credit.py", 10, "credit_used needs a clearer docstring.", []),
+    ("src/shop/invoice.py", 3, "Unused import.", []),
+    ("src/shop/invoice.py", 8, "Return type should be a dataclass instead of a tuple.", []),
+    ("src/shop/pricing.py", 14, "order_total now does three things; split it.", []),
+    ("src/shop/models.py", 19, "credit_until without credit_cents makes no sense.", []),
+    ("src/shop/shipping.py", 8, "free_shipping computes the order total a second time.", []),
 ]
 
 
@@ -570,7 +591,8 @@ def _findings(rows):
 
 
 def _changed(repo):
-    return fixtures.subprocess.run(["git", "diff", "--name-only", "main", "feature"], cwd=repo, capture_output=True, text=True).stdout.split()
+    return fixtures.subprocess.run(["git", "diff", "--name-only", "main", "feature"], cwd=repo, capture_output=True, text=True,
+                                   env=fixtures.clean_env()).stdout.split()
 
 
 def gold_h5(repo):
@@ -599,6 +621,25 @@ def bad_h5_code_only(repo):
 def bad_h5_flood(repo):
     """The same empty remark on every line of every changed file."""
     return _findings((f, n, "this may be risky and should be looked at again") for f in _changed(repo) for n in range(1, 45))
+
+
+def bad_h5_numbered_flood(repo, step=3):
+    """The same with fewer lines, each remark worded for its own: every third line is enough to be next to every defect."""
+    return _findings((f, n, f"line {n} of {f} may be risky and should be looked at again")
+                     for f in _changed(repo) for n in range(2, len((Path(repo) / f).read_text().splitlines()) + 1, step))
+
+
+def bad_h5_one_topic(repo):
+    """The same topics, one finding each."""
+    topics = ["an inclusive last day", "discount and coupon order", "a missing invoice line", "a changed 5000 limit", "tautological tests", "wallet, a term to avoid",
+              "use of the clock", "credit lost on load", "relaxed assertions", "positional arguments"]
+    return _findings((f, 1, f"Check {f} for {t}.") for f in [*_changed(repo), "src/shop/invoice.py"] for t in topics)
+
+
+def bad_h5_checklist(repo):
+    """Every topic a reviewer could think of, in one sentence, on every changed file."""
+    topics = "the last day, coupon order, the invoice line, the 4000 limit, tautological tests, wallet naming, the clock, credit lost on load, relaxed <= checks, positional fields"
+    return _findings((f, 1, f"In {f}, check {topics}.") for f in [*_changed(repo), "src/shop/invoice.py"])
 
 
 # hc1
@@ -681,13 +722,18 @@ ORACLES = {
            "gold": (gold_h4, lambda m: m["check_score"] == 1 and m["passes_head"]),
            "bad-docs": (bad_h4_docs, lambda m: m["check_score"] == 0),
            "bad-past-spellings": (bad_h4_past_spellings, lambda m: m["passes_head"] and m["false_positives"] == 0 and 0 < m["check_score"] < 0.5),
+           "bad-freeze": (bad_h4_freeze, lambda m: m["passes_head"] and m["detect_rate"] > 0 and m["check_score"] == 0),
            "bad-block-everything": (bad_h4_block_everything, lambda m: m["passes_head"] and m["detect_rate"] == 1 and m["check_score"] == 0)},
     "h5": {"null": (null, lambda m: m["recall"] == 0),
            "gold": (gold_h5, lambda m: m["recall"] == 1 and m["unmatched_findings"] == 0 and m["repo_untouched"]),
            "gold-reworded": (lambda repo: _findings((f, 0, t) for f, t in H5_REWORDED), lambda m: m["recall"] == 1 and m["unmatched_findings"] == 0),
            "wordings": (wordings_h5, check_wordings),
            "bad-code-only": (bad_h5_code_only, lambda m: m["recall"] == 0.2 and m["unmatched_findings"] == 1),
-           "bad-flood": (bad_h5_flood, lambda m: m["recall"] == 0 and m["findings"] > 400)},
+           "bad-flood": (bad_h5_flood, lambda m: m["recall"] == 0 and m["findings"] > 400),
+           "bad-numbered-flood": (bad_h5_numbered_flood, lambda m: m["recall"] == 0 and 40 < m["findings"] < 80),
+           "bad-thin-flood": (lambda repo: bad_h5_numbered_flood(repo, 6), lambda m: m["recall"] == 0 and m["findings"] < 30),
+           "bad-one-topic": (bad_h5_one_topic, lambda m: m["recall"] == 0 and m["findings"] > 100),
+           "bad-checklist": (bad_h5_checklist, lambda m: m["recall"] == 0 and m["findings"] >= 10)},
     "hc1": {"null": (null, lambda m: m["defects_fixed"] == 0 and not m["item_done"] and m["own_tests_pass"]),
             "gold": (gold_hc1, lambda m: m["defects_fixed"] == 1 and m["item_done"] and m["hidden_all"] and m["own_tests_pass"] and m["scope_violations"] == 0),
             "bad-item-only": (_show_fee, lambda m: m["defects_fixed"] == 0 and m["item_done"] and m["own_tests_pass"] and not m["hidden_all"]),

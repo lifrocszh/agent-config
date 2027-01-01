@@ -18,11 +18,16 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import traceback
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -54,15 +59,26 @@ HEAD["uc1"] = HEAD["s1"]
 HEAD.update({k: v["head"] for k, v in S.SCENARIOS.items() if "head" in v})
 HEAD.update(hard.HEAD)
 graders.GRADERS.update(hard_graders.GRADERS)
-PROC = ["wall_s", "tokens_out", "n_commands", "test_runs", "tests_before_src_edit"]
+# tests_before_src_edit is in the pilot results only: a looser reading that took "ran the old suite first" for "tests first"
+PROC = ["wall_s", "tokens_out", "n_commands", "test_runs", "suite_run_before_src_edit", "test_edit_before_src_edit", "tests_before_src_edit"]
 
 
-def skill_hash(name):
-    d = SKILLS / name
+def skill_hash(name, root=None):
+    d = Path(root or SKILLS) / name
     h = hashlib.sha256()
     for f in sorted(d.rglob("*")):
-        if f.is_file():
+        if f.is_file() and f.name != ".DS_Store" and "__pycache__" not in f.parts:  # the system writes these, nobody edits them
             h.update(f.read_bytes())
+    return h.hexdigest()[:10]
+
+
+def evals_version():
+    """Changes with any prompt, fixture, hidden test or grader: scores from two versions may not be comparable."""
+    h = hashlib.sha256()
+    files = [f for f in HERE.glob("*.py") if not f.name.startswith("test_")] + [f for d in ("hidden", "hard_fixture") for f in (HERE / d).rglob("*")]
+    for f in sorted(files):
+        if f.is_file() and f.name != ".DS_Store" and "__pycache__" not in f.parts:
+            h.update(f.relative_to(HERE).as_posix().encode() + b"\0" + f.read_bytes())
     return h.hexdigest()[:10]
 
 
@@ -77,10 +93,76 @@ def build_repo(dest, sc, arm):
     return S.prompt(sc, a["env"], a["skills"])
 
 
+HEREDOC = re.compile(r"""<<-?\s*(['"\\]*)(\w+)\1([^\n]*)\n.*?\n\s*\2(?=\s|$)""", re.S)
+SHELLS = {"bash", "sh", "zsh"}
+
+
+def shell_commands(line):
+    """The simple commands in a shell line, each as a list of words. Here-document bodies are left out, `bash -c "..."` is
+    opened, and a redirect stays in the list as `>`. Enough to tell `pytest` from `cat pytest.ini`; not a full parser."""
+    def words(text):
+        lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>\n")
+        lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
+        out = []
+        try:
+            for w in lex:
+                if w and set(w) <= set(";&|()\n"):
+                    yield out
+                    out = []
+                else:
+                    out.append(w)
+        except ValueError:  # unbalanced quotes
+            pass
+        yield out
+
+    first = next(words(line), [])
+    if len(first) > 2 and Path(first[0]).name in SHELLS and re.fullmatch(r"-\w*c", first[1]):
+        yield from shell_commands(first[2])
+        return
+    for w in words(HEREDOC.sub(r"\3\n", line)):
+        while w and (re.match(r"\w+=", w[0]) or w[0] in ("env", "time", "then", "do", "timeout")):
+            w = w[2 if w[0] == "timeout" else 1:]
+        if w[:2] == ["uv", "run"]:
+            w = w[2:]
+            while w and w[0].startswith("-"):
+                w = w[2 if w[0] in ("--with", "--python", "-p", "--project", "--group", "--extra") else 1:]
+        if w:
+            yield [Path(w[0]).name if "/" in w[0] and w[0] != "./check" else w[0], *w[1:]]
+
+
+def runs_tests(line):
+    for w in shell_commands(line):
+        module = w[w.index("-m") + 1:][:1] if w[0].startswith("python") and "-m" in w else []
+        if (w[0] in ("pytest", "./check") or module in (["pytest"], ["unittest"]) or w[0] in SHELLS and w[1:2] in (["check"], ["./check"])) \
+                and not {"--version", "--help"} & set(w):
+            return True
+    return False
+
+
+def edits(it, folder):
+    """Did this event of the stream write a file under `folder` of the repo?"""
+    under = re.compile(rf"(^|/){folder}/")
+    if it.get("type") == "file_change":
+        return it.get("status") != "failed" and any(re.search(rf"(^|/repo/){folder}/", str(c.get("path"))) for c in it.get("changes") or [])
+    line, inside = str(it.get("command", "")), False
+    for w in shell_commands(line):
+        targets = [b for a, b in zip(w, w[1:]) if a in (">", ">>", "&>")]
+        if w[0] == "tee" or w[0] in ("sed", "perl") and any(re.match(r"-\w*i", x) for x in w[1:]):
+            targets += w[1:]
+        elif w[0] in ("mv", "cp"):
+            targets += w[-1:]
+        if w[0] == "cd" and len(w) > 1:
+            inside = bool(under.search(w[1] + "/"))
+        if any(under.search(x) or inside and not x.startswith(("/", "&")) for x in targets):
+            return True
+    return bool(re.search(rf"^(\*\*\* (Add|Update|Delete) File:|\+\+\+) \S*\b{folder}/", line, re.M)
+                or re.search(r"""\.write_text\(|\.write\(|\bopen\([^)\n]*,\s*['"][wa]""", line) and re.search(rf"""['"]([^'"\s]*/)?{folder}/\w""", line))
+
+
 def process_metrics(events_path, wall):
     n_cmd = tests = 0
-    first_test = first_edit = None
-    tok = {"in": 0, "out": 0}
+    first_run = first_test_edit = first_edit = None
+    tok = {}  # stays empty when no turn finished: codex reports tokens at the end of a turn, so the cost is unknown, not zero
     idx = 0
     if Path(events_path).exists():
         for line in Path(events_path).read_text().splitlines():
@@ -88,26 +170,27 @@ def process_metrics(events_path, wall):
                 e = json.loads(line)
             except Exception:
                 continue
+            if not isinstance(e, dict):
+                continue
             if e.get("type") == "turn.completed":
                 u = e.get("usage", {})
-                tok["in"] += u.get("input_tokens", 0); tok["out"] += u.get("output_tokens", 0)
+                tok = {k: tok.get(k, 0) + u.get(f"{k}put_tokens", 0) for k in ("in", "out")}
             if e.get("type") != "item.completed":
                 continue
-            it = e.get("item", {})
+            it = e.get("item") or {}
             idx += 1
-            blob = json.dumps(it)
             if it.get("type") == "command_execution":
                 n_cmd += 1
-                cmd = it.get("command", "")
-                if any(k in cmd for k in ("pytest", "./check", "unittest")):
+                if runs_tests(str(it.get("command", ""))):
                     tests += 1
-                    first_test = idx if first_test is None else first_test
-                if any(k in cmd for k in ("apply_patch", "cat >", "tee ", "sed -i")) and "src/" in blob:
-                    first_edit = idx if first_edit is None else first_edit
-            elif it.get("type") == "file_change" and "src/" in blob:
-                first_edit = idx if first_edit is None else first_edit
-    return {"wall_s": round(wall), "tokens_in": tok["in"], "tokens_out": tok["out"], "n_commands": n_cmd, "test_runs": tests,
-            "tests_before_src_edit": bool(first_test and (first_edit is None or first_test < first_edit))}
+                    first_run = first_run or idx
+            if edits(it, "tests"):
+                first_test_edit = first_test_edit or idx
+            if edits(it, "src"):
+                first_edit = first_edit or idx
+    before = lambda first: bool(first and first < first_edit) if first_edit else None  # None: no source edit to come before
+    return {"wall_s": round(wall), "tokens_in": tok.get("in"), "tokens_out": tok.get("out"), "n_commands": n_cmd, "test_runs": tests,
+            "suite_run_before_src_edit": before(first_run), "test_edit_before_src_edit": before(first_test_edit)}
 
 
 class CodexFailed(Exception):
@@ -136,7 +219,30 @@ def codex_error(run_dir, env):
     return text.strip()[-2000:] or "no error text"
 
 
+RUNNING, INTERRUPTED = set(), threading.Event()
+
+
+def stop(p):
+    """Stop a codex process and all it started, so nothing writes into the repo while it is graded or uses up the machine.
+    A live codex first gets Ctrl-C and two seconds, to clean up children that opened a session of their own."""
+    for sig in (signal.SIGINT, signal.SIGKILL) if p.poll() is None else (signal.SIGKILL,):
+        try:
+            os.killpg(p.pid, sig)
+            p.wait(2)
+        except (ProcessLookupError, PermissionError, subprocess.TimeoutExpired):  # nobody left; macOS says "not permitted" for a group of zombies
+            pass
+    p.wait()
+
+
+# What a run inherits. Everything else stays out: the agent has network access and must not hold the user's tokens, XDG_*
+# leads from the empty HOME back to the user's config, and EVAL_* gives the eval away.
+KEEP_ENV = {"PATH", "LANG", "LANGUAGE", "TZ", "TERM", "SHELL", "USER", "LOGNAME", "WSL_DISTRO_NAME",
+            "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO", "CODEX_CA_CERTIFICATE",
+            *(k for p in ("http_proxy", "https_proxy", "all_proxy", "no_proxy") for k in (p, p.upper()))}
+
+
 def execute(run_dir, repo, prompt, model, effort, timeout):
+    """Run codex. Returns the wall time and why the run ended early: "timeout", "exit N", or None if it did not."""
     run_dir = Path(run_dir)
     (run_dir / "home").mkdir(parents=True, exist_ok=True)
     ch = run_dir / "codex"
@@ -146,8 +252,11 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
     # TMPPREFIX it would still use /tmp for every here-document, and fail.
     tmp = run_dir.resolve() / "tmp"
     tmp.mkdir(exist_ok=True)
-    env = dict(os.environ, HOME=str(run_dir / "home"), CODEX_HOME=str(ch), UV_CACHE_DIR=uvc, TMPDIR=str(tmp), TMPPREFIX=str(tmp / "zsh"))
-    roots = [uvc]
+    outer = {k: v for k, v in os.environ.items() if k in KEEP_ENV or k.startswith("LC_")}
+    env = dict(outer, HOME=str(run_dir / "home"), CODEX_HOME=str(ch), UV_CACHE_DIR=uvc, TMPDIR=str(tmp), TMPPREFIX=str(tmp / "zsh"))
+    handoffs = run_dir.resolve() / "home/.agent-handoffs"  # where the handoff skill saves; the sandbox skips a root that does not exist
+    handoffs.mkdir(exist_ok=True)
+    roots = [uvc, str(handoffs)]
     if sys.platform == "darwin":  # a bare `mktemp` uses the user's temp folder whatever TMPDIR says; its names are random
         roots += filter(None, [os.confstr(65537)])  # _CS_DARWIN_USER_TEMP_DIR
     if model == "x-test-2":  # the cheap worker route used by task-orchestrator: clean config, key read from the user's env file
@@ -171,16 +280,24 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
            "-c", "sandbox_workspace_write.network_access=true", "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
            "-c", f"sandbox_workspace_write.writable_roots={json.dumps(roots)}", *extra, prompt]
     t0 = time.time()
-    rc = 0
     with open(run_dir / "events.jsonl", "w") as out, open(run_dir / "stderr.txt", "w") as err:
+        p = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
+        RUNNING.add(p)
         try:
-            rc = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout).returncode
+            if INTERRUPTED.is_set():
+                stop(p)
+            rc = p.wait(timeout)
         except subprocess.TimeoutExpired:
-            pass  # graded on whatever it left behind
+            rc = None  # graded on whatever it left behind
+        finally:
+            stop(p)
+            RUNNING.discard(p)
     wall = time.time() - t0
+    if INTERRUPTED.is_set():  # codex may exit 0 on Ctrl-C, but half a run is no result
+        raise CodexFailed("interrupted")
     if rc and not process_metrics(run_dir / "events.jsonl", wall)["tokens_out"]:  # model rejected, login expired, ...
         raise CodexFailed(f"codex exited {rc}: {codex_error(run_dir, env)}")
-    return wall
+    return wall, "timeout" if rc is None else f"exit {rc}" if rc else None
 
 
 def grade_run(run_dir, sc):
@@ -197,25 +314,35 @@ def grade_run(run_dir, sc):
 
 
 def one(sc, arm, rep, stamp, model, effort, timeout):
-    run_dir = WORK / "runs" / stamp / sc / f"{arm}-{rep}"
+    # The agent can see its own path, so that has a random name. A readable link to it is made when the agent is done.
+    run_dir = WORK / "runs" / stamp / os.urandom(4).hex()
     run_dir.mkdir(parents=True)
     prompt = build_repo(run_dir / "repo", sc, arm)
     (run_dir / "prompt.txt").write_text(prompt)
-    with simulated.serving(run_dir / "repo", S.SCENARIOS[sc].get("host")):
-        wall = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
-    proc = process_metrics(run_dir / "events.jsonl", wall)
+    a = S.SCENARIOS[sc]["arms"][arm]
+    hashes = {s: skill_hash(s, run_dir / "repo/.agents/skills") for s in a["skills"]}  # now: the skill may be edited during the run
+    version = evals_version()
+    try:
+        with simulated.serving(run_dir / "repo", S.SCENARIOS[sc].get("host")):
+            wall, cut_short = execute(run_dir, run_dir / "repo", prompt, model, effort, timeout)
+    finally:
+        link = WORK / "runs" / stamp / sc / f"{arm}-{rep}"
+        link.parent.mkdir(exist_ok=True)
+        link.symlink_to(Path("..") / run_dir.name)
+        run_dir = link
+    proc = dict(process_metrics(run_dir / "events.jsonl", wall), cut_short=cut_short)
     try:
         metrics = grade_run(run_dir, sc)
     except Exception as e:  # a grader crash is a harness bug, record it loudly
         metrics = {"GRADER_ERROR": repr(e)}
-    a = S.SCENARIOS[sc]["arms"][arm]
+        traceback.print_exc()
     rec = dict(scenario=sc, arm=arm, rep=rep, level=S.SCENARIOS[sc]["level"], env=a["env"], skills=a["skills"],
-               skill_hashes={s: skill_hash(s) for s in a["skills"]}, model=model, effort=effort, stamp=stamp,
+               skill_hashes=hashes, evals_version=version, model=model, effort=effort, stamp=stamp,
                process=proc, metrics=metrics, run_dir=str(run_dir.relative_to(WORK)))
     out = RESULTS / sc / arm
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{stamp}-{rep}.json").write_text(json.dumps(rec, indent=1, default=str))
-    print(f"done {sc}/{arm}#{rep}: {json.dumps({k: metrics.get(k) for k in HEAD.get(sc, [])[:4]})} wall={proc['wall_s']}s", flush=True)
+    print(f"done {sc}/{arm}#{rep}: {json.dumps({k: metrics.get(k) for k in HEAD.get(sc, [])[:4]})} wall={proc['wall_s']}s{' CUT SHORT: ' + cut_short if cut_short else ''}", flush=True)
     return rec
 
 
@@ -229,26 +356,43 @@ def need_executor(model):
 
 
 def cmd_run(a):
+    known = list(S.SCENARIOS.get(a.scenario, {}).get("arms", []))
+    arms = list(dict.fromkeys(a.arms.split(","))) if a.arms else known
+    if known and set(arms) - set(known):  # an unknown scenario is reported by the validation below
+        sys.exit(f"no arm {', '.join(sorted(set(arms) - set(known)))} in {a.scenario}; it has {', '.join(known)}")
+    if a.reps < 1:
+        sys.exit("--reps must be at least 1")
     if not validate_scenarios([a.scenario]):  # a number from an unvalidated grader means nothing
         sys.exit("grader validation failed for " + a.scenario + "; fix it before running")
     need_executor(a.model)
+    for sig in (signal.SIGTERM, signal.SIGHUP):  # a closed terminal must stop codex as Ctrl-C does; under nohup SIGHUP stays ignored
+        if signal.getsignal(sig) != signal.SIG_IGN:
+            signal.signal(sig, signal.default_int_handler)
     stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"  # the pid keeps two runs started in the same second apart
-    spec = S.SCENARIOS[a.scenario]
-    arms = a.arms.split(",") if a.arms else list(spec["arms"])
-    jobs = [(a.scenario, arm, r) for arm in arms for r in range(a.reps)]
-    failed = []
+    jobs = [(a.scenario, arm, r) for r in range(a.reps) for arm in arms]  # in turns, so a usage limit or a slow hour hits all arms alike
+    failed, crashed = [], []
 
     def job(j):
         try:
-            one(*j, stamp, a.model, a.effort, a.timeout)
+            if "GRADER_ERROR" in one(*j, stamp, a.model, a.effort, a.timeout)["metrics"]:
+                crashed.append(j)
         except CodexFailed as e:
             failed.append(j)
             print(f"FAILED {j[0]}/{j[1]}#{j[2]}, no result saved: {e}", file=sys.stderr, flush=True)
 
     with ThreadPoolExecutor(a.jobs) as ex:
-        list(ex.map(job, jobs))
-    if failed:
-        sys.exit(f"{len(failed)} of {len(jobs)} runs failed with no output tokens; no result saved for them")
+        try:
+            list(ex.map(job, jobs))
+        except KeyboardInterrupt:  # codex has its own session, so the terminal does not pass Ctrl-C on to it
+            INTERRUPTED.set()
+            ex.shutdown(wait=False, cancel_futures=True)
+            for p in list(RUNNING):
+                stop(p)
+            raise
+    said = [f"{len(failed)} of {len(jobs)} runs failed with no output tokens; no result saved for them"] * bool(failed)
+    said += [f"grader crashed in {len(crashed)} of {len(jobs)} runs; fix it, then regrade"] * bool(crashed)
+    if said:
+        sys.exit("\n".join(said))
 
 
 def cmd_grade(a):
@@ -258,15 +402,28 @@ def cmd_grade(a):
 
 
 def cmd_regrade(a):
+    if not validate_scenarios([a.scenario]):  # it overwrites scores, so it needs a trusted grader as much as `run` does
+        sys.exit("grader validation failed for " + a.scenario + "; nothing regraded")
+    done, crashed = 0, 0
     for f in sorted(RESULTS.glob(f"{a.scenario}/*/*.json")):
         r = json.loads(f.read_text())
         rd = WORK / r["run_dir"]
         if not rd.exists():
             print("skipped (run dir not on this machine)", f.relative_to(RESULTS))
             continue
-        r["metrics"] = grade_run(rd, r["scenario"])
+        try:
+            r["metrics"] = grade_run(rd, r["scenario"])
+        except Exception:
+            traceback.print_exc()
+            print("grader crashed, old score kept", f.relative_to(RESULTS), file=sys.stderr)
+            crashed += 1
+            continue
+        r["regraded_with"] = evals_version()  # evals_version stays: the fixture and the prompt are still those of the run
         f.write_text(json.dumps(r, indent=1, default=str))
         print("regraded", f.relative_to(RESULTS))
+        done += 1
+    if crashed:
+        sys.exit(f"grader crashed on {crashed} of {done + crashed} runs; their old scores stand, so do not compare them with the rest")
 
 
 def cmd_list(a):
@@ -305,6 +462,9 @@ def cmd_coverage(a):
     wrong = sorted(s for s in excluded if s in tested or s not in skills)
     if wrong:
         sys.exit("exclusions.json lists skills that have an eval or do not exist: " + ", ".join(wrong))
+    gone = sorted((set(tested) | set(trigger)) - set(skills))
+    if gone:
+        sys.exit("scenarios test skills that do not exist: " + ", ".join(gone))
 
 
 def validate_scenarios(scenarios):
@@ -366,8 +526,19 @@ def fmt(vals):
     return f"{m:.2f}".rstrip("0").rstrip(".") if abs(m) < 100 else f"{m:.0f}"
 
 
-def cmd_report(a):
+def load_results():
+    """All results, except runs of an arm that saw another version of a skill than its newest run did. Averaging versions
+    hides what the current one does. Also returns a line for each arm that lost runs this way."""
     recs = [json.loads(f.read_text()) for f in sorted(RESULTS.glob("*/*/*.json"))]
+    arm = lambda r: f"{r['scenario']}/{r['arm']}/{r['model']}"
+    newest = {arm(r): r.get("skill_hashes") for r in sorted(recs, key=lambda r: r.get("stamp", ""))}
+    keep = [r for r in recs if r.get("skill_hashes") == newest[arm(r)]]
+    old = Counter(arm(r) for r in recs if r.get("skill_hashes") != newest[arm(r)])
+    return keep, [f"{n} older run(s) of {name} left out: a skill has changed since" for name, n in sorted(old.items())]
+
+
+def cmd_report(a):
+    recs, left_out = load_results()
     if a.model:
         recs = [r for r in recs if r["model"] == a.model]
     for sc in S.SCENARIOS:
@@ -376,6 +547,8 @@ def cmd_report(a):
         for model in sorted({r["model"] for r in recs if r["scenario"] == sc}):
             rs = [r for r in recs if r["scenario"] == sc and r["model"] == model]
             report_table(sc, model, rs)
+    for line in left_out:
+        print("\n" + line)
 
 
 def report_table(sc, model, rs):
@@ -389,7 +562,11 @@ def report_table(sc, model, rs):
             if not ar:
                 continue
             row = [fmt([r["metrics"].get(c) for r in ar]) if c in HEAD[sc] else fmt([r["process"].get(c) for r in ar]) for c in cols]
-            print(f"| {arm} | {len(ar)} | " + " | ".join(row) + " |")
+            key = GATE[sc][0] if sc in GATE else None
+            lost = f" ({unscored(ar, key)} without {key})" if key and unscored(ar, key) else ""
+            cut = sum(bool(r["process"].get("cut_short")) for r in ar)
+            lost += f" ({cut} cut short)" if cut else ""
+            print(f"| {arm} | {len(ar)}{lost} | " + " | ".join(row) + " |")
 
 
 # headline metric per scenario, with the direction that counts as better
@@ -404,6 +581,10 @@ BASE_ARM = {"s1": "prose-base", "s2": "base", "s3": "base", "s4": "base", "s5": 
 def mean(rs, key, where="metrics"):
     v = [float(r[where].get(key)) for r in rs if r[where].get(key) is not None]
     return sum(v) / len(v) if v else None
+
+
+def unscored(rs, key):
+    return sum(r["metrics"].get(key) is None for r in rs)
 
 
 def cell(v, spec):
@@ -438,13 +619,13 @@ def cmd_summary(a):
     """Lift of every treatment arm over its baseline on the headline metric, with the cost of getting it.
 
     --gate exits 1 on any loss not already recorded in gate-baseline.json, or worse than recorded there, and on any
-    treatment arm with results that cannot be compared (no base arm results, or no headline value on either side).
+    treatment arm with results that cannot be compared (no base arm results, or a run without a headline value on either side).
     """
-    recs = [json.loads(f.read_text()) for f in sorted(RESULTS.glob("*/*/*.json"))]
+    recs, left_out = load_results()
     if not recs:
         sys.exit(f"no results in {RESULTS}")
     known = json.loads(GATE_BASELINE.read_text()) if GATE_BASELINE.exists() else {}
-    lifts, losses, worse, blind = {}, {}, [], {}
+    lifts, losses, worse, blind, mixed = {}, {}, [], {}, []
     print("| scenario | model | arm | headline | baseline | arm | lift | extra wall | extra tokens out | n |\n|---|---|---|---|---|---|---|---|---|---|")
     for sc, (key, _) in GATE.items():
         for model in sorted({r["model"] for r in recs if r["scenario"] == sc}):
@@ -461,8 +642,17 @@ def cmd_summary(a):
                 if lift is None:
                     blind[name] = (f"no results for its base arm {base_arm}" if not b else
                                    f"{key} is null in every run of " + " and ".join(x for x, m in ((base_arm, mb), (arm, ma)) if m is None))
+                elif unscored(b, key) or unscored(ar, key):  # the mean skips them, so a loss could hide there
+                    blind[name] = " and ".join(f"{unscored(rs_, key)} of {len(rs_)} runs of {x} have no {key} (grader crash?)"
+                                               for x, rs_ in ((base_arm, b), (arm, ar)) if unscored(rs_, key))
+                elif len(efforts := sorted({str(r.get("effort")) for r in b + ar})) > 1:
+                    blind[name] = "efforts differ: " + ", ".join(efforts)
                 else:
                     lifts[name] = lift
+                    versions = len({(r.get("evals_version"), r.get("regraded_with")) for r in b + ar})
+                    if versions > 1:
+                        mixed.append(f"{name}: its runs and those of {base_arm} come from {versions} versions of evals/; "
+                                     f"rerun them if the prompt, fixture or grader of {sc} changed")
                     if lift < -0.01:
                         losses[name] = round(lift, 4)
                         if lift < known.get(name, 0) - 0.01:
@@ -472,7 +662,9 @@ def cmd_summary(a):
                 w = None if wb is None or wa is None else wa / max(wb, 1)
                 tk = None if tb is None or ta is None else ta - tb
                 print(f"| {sc} | {model} | {arm} vs {base_arm} | {key} | {cell(mb, '.2f')} | {cell(ma, '.2f')} | {cell(lift, '+.2f')} "
-                      f"| {'-' if w is None else f'x{w:.1f}'} | {cell(tk, '+.0f')} | {len(b)}v{len(ar)} |")
+                      f"| {'-' if w is None else f'x{w:.1f}'} | {cell(tk, '+.0f')} | {len(b) - unscored(b, key)}v{len(ar) - unscored(ar, key)} |")
+    for line in [] if a.gate else left_out:
+        print("\n" + line)
     blind_lines = [f"{name}: not comparable, {why}" for name, why in blind.items()]
     if a.update_baseline:
         changes = list(baseline_changes(known, lifts, losses))
@@ -481,7 +673,7 @@ def cmd_summary(a):
         print(f"wrote {len(losses)} known loss(es) to {GATE_BASELINE.name}")
     elif a.gate:
         print()
-        for note in baseline_notes(known, lifts, losses, blind):
+        for note in [*baseline_notes(known, lifts, losses, blind), *mixed, *left_out]:
             print("NOTE: " + note)  # checks.yml turns these lines into warnings
         if worse or blind:
             print("GATE FAILED: worse than gate-baseline.json, or not comparable.\n" + "\n".join(worse + blind_lines))

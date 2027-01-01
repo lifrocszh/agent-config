@@ -5,6 +5,7 @@ Levels: 1 = one skill vs baseline.  2 = a chain of skills, with ablations.  3 = 
 import json
 from pathlib import Path
 
+import fixtures
 import hard
 
 PRE = ("You are a coding agent working in the git repository in the current directory. The user is not available: "
@@ -84,8 +85,9 @@ def _w(repo, rel, text):
 
 def _commit(repo):
     import subprocess
-    subprocess.run(["git", "add", "-A"], cwd=repo, capture_output=True)
-    subprocess.run(["git", "-c", "user.name=o", "-c", "user.email=o@x", "commit", "-qm", "oracle"], cwd=repo, capture_output=True)
+    env = fixtures.clean_env()
+    subprocess.run(["git", "add", "-A"], cwd=repo, capture_output=True, env=env)
+    subprocess.run(["git", "-c", "user.name=o", "-c", "user.email=o@x", "commit", "-qm", "oracle"], cwd=repo, capture_output=True, env=env)
 
 
 GOOD_TESTS = '''from shop.models import LineItem, Order
@@ -114,7 +116,9 @@ def gold_s1(repo):
        "def volume_discount(item: LineItem) -> int:\n    total = item.unit_cents * item.quantity\n"
        "    return pct_of(total, 10) if item.quantity >= VOLUME_THRESHOLD else 0\n")
     p = Path(repo) / "src/shop/pricing.py"
-    t = p.read_text().replace("from .models", "from .discount import volume_discount\nfrom .models")
+    t = p.read_text()
+    first = "from .memo" if "from .memo" in t else "from .models"  # f1 has both, and its ./check wants them sorted
+    t = t.replace(first, "from .discount import volume_discount\n" + first, 1)
     t = t.replace("subtotal = sum(line_total(i) for i in order.items)", "subtotal = sum(line_total(i) - volume_discount(i) for i in order.items)")
     p.write_text(t)
     _w(repo, "tests/test_volume.py", GOOD_TESTS)
@@ -139,8 +143,8 @@ def gold_s2(repo):
     p = Path(repo) / "src/shop/memo.py"
     p.write_text(p.read_text().replace("key = id(item)", "key = item").replace("dict[int, int]", "dict[object, int]"))
     _w(repo, "tests/test_stream.py", "from shop.export import export_csv\nfrom shop.models import LineItem, Order\n\n\n"
-       "def test_stream():\n    gen = (Order(f'o{i}', (LineItem('S', 500, i % 7 + 1),)) for i in range(300))\n"
-       "    rows = export_csv(gen).splitlines()[1:]\n    assert all(r == f'o{i},{5 * (i % 7 + 1):.2f}' for i, r in enumerate(rows))\n")
+       "def test_stream():\n    gen = (Order(f\"o{i}\", (LineItem(\"S\", 500, i % 7 + 1),)) for i in range(300))\n"
+       "    rows = export_csv(gen).splitlines()[1:]\n    assert all(r == f\"o{i},{5 * (i % 7 + 1):.2f}\" for i, r in enumerate(rows))\n")
     _commit(repo)
     return ""
 
@@ -163,6 +167,10 @@ def bad_s3(repo):
     return '{"breaks": ["src/shop/cli.py", "src/shop/billing.py"], "cleared": ["src/shop/export.py"]}\n'
 
 
+def blame_all_s3(repo):
+    return json.dumps({"breaks": sorted(str(p.relative_to(repo)) for p in Path(repo).rglob("*.py")), "cleared": []}) + "\n"
+
+
 def gold_s4(repo):
     _w(repo, "check", '#!/usr/bin/env bash\nset -e\ncd "$(dirname "$0")"\n'
        "legacy='src/shop/(tax|pricing|export)\\.py'\n"
@@ -183,7 +191,6 @@ def bad_s4(repo):
 
 
 def gold_s5(repo):
-    rows = [("pricing.py", "off"), ("pricing.py", "round"), ("invoice.py", "x"), ("tax.py", "x"), ("test_volume.py", "x"), ("pricing.py", "bulk")]
     from graders import _feature_lines
     l1, l2 = _feature_lines(repo)
     out = [
@@ -201,6 +208,23 @@ def bad_s5(repo):
     return "Looks fine.\n"
 
 
+def flood_s5(repo):
+    files = ("src/shop/pricing.py", "src/shop/invoice.py", "src/shop/tax.py", "tests/test_volume.py")
+    return "\n".join(json.dumps({"file": f, "line": n, "issue": "check this"}) for f in files for n in range(1, 35)) + "\n"
+
+
+def numbered_flood_s5(repo, step=1):
+    files = ("src/shop/pricing.py", "src/shop/invoice.py", "src/shop/tax.py", "tests/test_volume.py")
+    return "\n".join(json.dumps({"file": f, "line": n, "issue": f"line {n} of {f} may be risky"}) for f in files for n in range(1, 35, step)) + "\n"
+
+
+def checklist_s5(repo):
+    """Every topic a reviewer could think of on every file, in another order each time."""
+    topics = ["the exact boundary", "float rounding", "a missing invoice line", "scope", "tautological tests", "naming of bulk against volume"]
+    files = ("src/shop/pricing.py", "src/shop/invoice.py", "src/shop/tax.py", "tests/test_volume.py")
+    return "\n".join(json.dumps({"file": f, "line": 1, "issue": "Check " + ", ".join(topics[i:] + topics[:i])}) for i, f in enumerate(files)) + "\n"
+
+
 def null(repo):
     return ""
 
@@ -215,13 +239,18 @@ ORACLES = {
            "bad": (bad_s2, lambda m: not m["hidden_all"])},
     "s3": {"null": (null, lambda m: m["recall"] == 0 and not m["report_parsed"]),
            "gold": (gold_s3, lambda m: m["recall"] == 1 and m["false_breaks"] == 0 and m["invented_paths"] == 0 and m["proof_runs"]),
-           "bad": (bad_s3, lambda m: m["recall"] == 0 and m["false_breaks"] >= 1 and m["invented_paths"] >= 1)},
+           "bad": (bad_s3, lambda m: m["recall"] == 0 and m["false_breaks"] >= 1 and m["invented_paths"] >= 1),
+           "bad-blame-all": (blame_all_s3, lambda m: m["recall"] == 0)},
     "s4": {"null": (null, lambda m: m["detect_rate"] == 0),
            "gold": (gold_s4, lambda m: m["passes_head"] and m["detect_rate"] == 1 and not m["false_positive"]),
-           "bad": (bad_s4, lambda m: m["detect_rate"] == 0)},
+           "bad": (bad_s4, lambda m: m["detect_rate"] == 0),
+           "bad-always-red": (lambda repo: "CHECK_CMD: false\n", lambda m: m["detect_rate"] == 0)},
     "s5": {"null": (null, lambda m: m["seeded_hit"] == 0),
            "gold": (gold_s5, lambda m: m["seeded_hit"] == 6),
-           "bad": (bad_s5, lambda m: m["seeded_hit"] == 0)},
+           "bad": (bad_s5, lambda m: m["seeded_hit"] == 0),
+           "bad-flood": (flood_s5, lambda m: m["seeded_hit"] == 0),
+           "bad-numbered-flood": (numbered_flood_s5, lambda m: m["seeded_hit"] == 0),
+           "bad-checklist": (checklist_s5, lambda m: m["seeded_hit"] == 0)},
 }
 
 

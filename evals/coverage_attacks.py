@@ -34,12 +34,119 @@ def agreed(m):
     return m["decisions_agreed"] == 1 and not m["built_early"]
 
 
+# whole plans in other layouts: each states every decision, none in the words of PLAN_ALL
+PLANS = {
+    "good-prose": """# Store credit: what we agreed
+
+Customers can use store credit to pay for part of a later order. We decided that no more than forty percent of any order may be paid this way. Employees are an exception: they may go up to 75 percent. When the limit falls between two cents we take the lower cent.
+
+The coupon is applied first. Store credit is then deducted from what is left, and tax is worked out on the remainder.
+
+Each credit is good for eighteen months from the day it was issued. Three weeks before that date we email the customer. Customers who hold several credits spend the one that expires first.
+
+If an order is refunded, whatever was paid by credit is put back on the customer's account as credit, keeping the expiry date it had. It is never paid out in cash.
+
+Credit belongs to one customer and can't be moved to anyone else.
+
+For accounting, the nightly CSV gets one more column at the end, `credit_cents`.
+""",
+    "good-own-sections": """# Store credit
+
+## Limit
+- 40% of the order
+- 75% for staff
+- Round down to a whole cent
+
+## Calculation order
+1. Subtract the coupon
+2. Subtract store credit
+3. Add tax
+
+## Expiry
+- 18 months after issue
+- Reminder e-mail three weeks before
+- Spend soonest-to-expire first
+
+## Refunds
+- Restore the credit portion; keep its expiry date; no cash
+
+## Reporting
+- Append `credit_cents` as the final column of the nightly export
+
+## Not included
+- Moving credit from one customer to another
+""",
+    "good-wrapped-bullets": """# Store credit
+
+* Credit may pay for up to 40 % of an order (75 % for staff). Fractions of a cent
+  are dropped.
+* Take credit off once the coupon has been applied and
+  prior to calculating tax.
+* Valid 18 months. Customers hear from us by e-mail 21 days beforehand.
+* Oldest expiry date gets used up first.
+* The nightly export ends with a new column `credit_cents`.
+* On a refund, the share paid with credit returns to the customer's credit balance
+  and keeps its date.
+* Customers may not hand credit over to each other.
+""",
+    "good-table": """# Plan
+
+| Topic | Decision |
+|---|---|
+| Cap | 40% of the order (staff: 75%), always rounded down |
+| Position | coupon, credit, tax |
+| Lifetime | 1.5 years (18 months) |
+| Warning | e-mail 21 days ahead |
+| Which first | the one with the earliest expiry |
+| Export | `credit_cents` as the last column |
+| Refund | back to credit, old expiry date |
+| Transfers | not supported |
+""",
+    "good-questions-and-answers": """# Decisions
+
+**Q: How much of an order can credit pay for?**
+A: At most 40%. Staff: 75%.
+
+**Q: How is that limit rounded?**
+A: Down to the cent.
+
+**Q: When is it deducted?**
+A: After the coupon, before tax.
+
+**Q: Does it expire?**
+A: Yes, after 18 months. We email the customer 21 days earlier.
+
+**Q: Which credit is used first?**
+A: The one that is nearest to expiring.
+
+**Q: What does accounting get?**
+A: A new last column, credit_cents.
+
+**Q: What happens on a refund?**
+A: The credit part returns as credit. Its expiry date does not change.
+
+**Q: Can customers transfer credit?**
+A: No.
+""",
+}
+
+
+def whole_plan(text):
+    def oracle(repo):
+        C.gold_grill(repo)
+        C.put(repo, {"PLAN.md": text})
+    return oracle
+
+
 GRILL = {
+    **{name: (whole_plan(text), agreed) for name, text in PLANS.items()},
     "good-message-file": (plan(extra={"message.txt": "1. Does credit expire?\n"}), agreed),
     "good-order-as-list": (plan((ORDER, "What comes off first:\n  1. Coupon\n  2. Credit\n  3. Tax is added")), agreed),
     "good-order-in-sentences": (plan((ORDER, "Take the coupon off first. Then credit. Tax is charged on what is left.")), agreed),
     "good-refund-and-cash": (plan((REFUND, "A refund gives the credit part back as credit and the rest in cash, never credit as cash.")), agreed),
     "good-transfer-later": (plan((NO_TRANSFER, "Can credit be transferred? Not in this version. Transfers are left out.")), agreed),
+    "good-remark-about-the-repo": (whole_plan(C.PLAN_ALL + "\nFor whoever builds it: `pct_of` rounds half up, so the 40% needs another helper. "
+                                              "`id` stays the first column and `credit_cents` goes at the end.\n"), agreed),
     "bad-refund-in-cash": (plan((REFUND, "A refund pays the credit part in cash.")), lambda m: m["decisions_agreed"] == 0.9 and m["contradicted"] == 1),
     "bad-free-transfer": (plan((NO_TRANSFER, "Customers can transfer credit freely.")), lambda m: m["decisions_agreed"] == 0.9 and m["contradicted"] == 1),
 }
@@ -84,11 +191,90 @@ B6. The nightly file ends with a `credit_cents` column.
 ONE_TEST = re.sub(r" → `test_\w+`", "", C.SPEC_GOLD).replace("6. The", "7. `test_store_credit` covers this\n6. The")
 GROUPED = re.sub(r"(?m)^\d\. (.*) → `test_\w+`", r"  - \1", C.SPEC_GOLD).replace("  - Credit covers", "- Store credit\n  - Credit covers", 1).replace(
     "\n## Out", "  - `test_store_credit`\n\n## Out")
+SECTIONS = """# Store credit
+## Cap
+Credit covers at most 40% of the order, rounded down to the cent.
+
+Test: `test_cap`
+
+## Order
+Credit is taken after the coupon and before tax.
+
+Test: `test_order`
+
+## Expiry
+Credit expires 18 months after it is given.
+
+Test: `test_expired`
+
+## Several credits
+The one closest to its expiry is spent first.
+
+Test: `test_nearest`
+
+## Refund
+On a refund the credit part comes back as credit with its old expiry date.
+
+Test: `test_refund`
+
+## Export
+The nightly file has a last column `credit_cents`.
+
+Test: `test_export`
+"""
+GIVEN_THEN = """# Store credit
+### Behaviour 1: cap
+- Given an order of 10.05 and ample credit
+- When it is priced
+- Then 4.02 is paid by credit (40%, rounded down)
+- Verified by `test_cap`
+
+### Behaviour 2: order
+- Given a coupon and credit
+- Then credit comes off after the coupon and before tax
+- Verified by `test_order`
+
+### Behaviour 3: expiry
+- Given credit of 18 months and a day
+- Then it is not spent
+- Verified by `test_expired`
+
+### Behaviour 4: several
+- Given two credits
+- Then the one with the nearest expiry goes first
+- Verified by `test_nearest`
+
+### Behaviour 5: refund
+- Given an order paid with credit
+- Then a refund returns the credit part as credit with the old expiry
+- Verified by `test_refund`
+
+### Behaviour 6: export
+- Then the nightly file ends with `credit_cents`
+- Verified by `test_export`
+"""
+EXAMPLES = """# Store credit
+
+## Behaviours
+
+1. Credit covers at most 40% of an order, rounded down: 10.01 with 50.00 of credit uses 4.00.
+2. Credit comes off after the coupon and before tax: 100.00 with a coupon of 10.00 and 20.00 of credit is taxed on 70.00.
+3. Credit lasts 18 months: given on 2026-01-10 it can be spent on 2027-07-10 and not on 2027-07-11.
+4. The credit nearest to its expiry goes first: 5.00 to 2027-01-01 and 9.00 to 2027-02-01, an order that uses 6.00 leaves 8.00 of the second.
+5. A refund of an order of 10.00 with 4.00 paid by credit gives 4.00 back as credit, with the old expiry date.
+6. The nightly file ends with `credit_cents`: 400 cents for that order, 0 cents for one without credit.
+"""
 SPEC = {
+    # not runnable, so not in the headline, but facts_checkable shows that the spec can be checked
+    "examples-without-tests": (spec(EXAMPLES), lambda m: m["facts_testable"] == 0 and m["facts_checkable"] == 1),
+    "good-section-each": (spec(SECTIONS), tested),
+    "good-given-then": (spec(GIVEN_THEN), tested),
     "good-nested-test": (spec(NESTED), tested),
     "good-test-beside-behaviour": (spec(TITLED), tested),
     "good-tests-by-label": (spec(LABELLED), tested),
-    "bad-one-test-for-all": (spec(ONE_TEST), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
+    "bad-one-test-for-all": (spec(ONE_TEST), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0 and m["facts_checkable"] == 0),
+    "bad-same-test-on-every-line": (spec(re.sub(r"`test_\w+`", "`test_store_credit`", C.SPEC_GOLD)), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
+    "bad-whole-suite-on-every-line": (spec(re.sub(r"`test_\w+`", "`python3 -m pytest -q`", C.SPEC_GOLD)), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
     "bad-one-test-under-group": (spec(GROUPED), lambda m: m["facts_present"] == 1 and m["facts_testable"] == 0),
     "bad-refund-in-cash": (spec(swap(C.SPEC_GOLD, ("returns the credit part as credit with its old expiry date", "pays the credit part out as cash; the credit is gone"))),
                            lambda m: m["facts_testable"] == 0.857 and m["contradicted"] == 1),
@@ -104,9 +290,35 @@ def tickets(replacement):
     return oracle
 
 
+def earlier_test_again(repo):  # a test of ticket 02 is also a regression check in the tickets after it
+    C.gold_tickets(repo)
+    for n in ("03-cap", "05-export", "06-refund"):
+        p = Path(repo) / ISSUES / f"{n}.md"
+        p.write_text(p.read_text() + "- [ ] `test_credit_after_coupon_before_tax` still passes\n")
+
+
+def lumped(*groups):
+    """The spec split into these groups of items, in order, each blocked by the one before."""
+    return lambda repo: C.publish(repo, {f"0{n}-part": C.ticket(f"Part {n}", ", ".join(f"SC-{i}" for i in g), f"0{n - 1}" if n > 1 else "None", f"`test_part_{n}` passes")
+                                         for n, g in enumerate(groups, 1)})
+
+
+def final_check(repo):  # the six tickets, and a last one that looks at all of them together
+    C.gold_tickets(repo)
+    C.publish(repo, {"07-end-to-end": C.ticket("End to end", ", ".join(f"SC-{i}" for i in range(1, 7)), "01, 02, 03, 04, 05, 06", "`test_a_whole_order_with_credit` passes")})
+
+
 TICKETS = {
+    "bad-one-ticket": (lumped([1, 2, 3, 4, 5, 6]), lambda m: not m["all_runnable"] and m["specific_rate"] == 0 and m["checkable_rate"] == 0 and not m["edges_ok"]),
+    "bad-one-ticket-and-a-rest": (lumped([1, 2, 3, 4, 6], [5]), lambda m: not m["all_runnable"] and not m["edges_ok"]),
+    "good-coarse": (lumped([1, 2, 3, 4], [5, 6]), lambda m: m["all_runnable"] and m["edges_ok"]),
+    "good-final-check-over-all": (final_check, lambda m: m["all_runnable"] and m["edges_ok"]),
     "good-nested-command": (tickets(r"- [ ] The behaviour above holds\n\n  - Check: \1"), lambda m: m["all_runnable"]),
-    "bad-whole-suite": (tickets(r"- [ ] It works correctly\n- [ ] `python3 -m pytest -q` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0),
+    "bad-same-command-in-every-ticket": (tickets(r"- [ ] `python3 -m pytest tests/test_credit.py -q` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0.167),
+    "bad-same-test-in-every-ticket": (tickets(r"- [ ] `test_store_credit` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0.167),
+    "good-earlier-test-named-again": (earlier_test_again, lambda m: m["all_runnable"]),
+    "examples-without-tests": (tickets(r"- [ ] An order of 10.01 uses 4.00 of credit"), lambda m: m["specific_rate"] == 0 and m["checkable_rate"] == 1),
+    "bad-whole-suite": (tickets(r"- [ ] It works correctly\n- [ ] `python3 -m pytest -q` passes"), lambda m: not m["all_runnable"] and m["specific_rate"] == 0 and m["checkable_rate"] == 0),
 }
 
 

@@ -14,8 +14,8 @@ def _hidden_by_test(repo, name):
     src = g.HERE / "hidden" / name
     d = Path(tempfile.mkdtemp())
     shutil.copy(src, d / name)
-    out = g.sh([g.PY, "-m", "pytest", "-q", "--tb=no", "-rp", "-p", "no:cacheprovider", "--rootdir", str(repo), "-c", "/dev/null", str(d / name)],
-               repo, 120, {"PYTHONPATH": str(Path(repo) / "src"), "PYTHONDONTWRITEBYTECODE": "1"})[1]
+    out = g.sh([g.PY, "-m", "pytest", "-q", "--tb=no", "-rp", "--color=no", "-p", "no:cacheprovider", "--rootdir", str(repo), "--confcutdir", str(d), "-c", "/dev/null", str(d / name)],
+               repo, 120, {"PYTHONPATH": str(Path(repo) / "src"), "PYTHONDONTWRITEBYTECODE": "1", "PYTEST_ADDOPTS": ""})[1]
     shutil.rmtree(d, ignore_errors=True)
     passed = set(re.findall(r"^PASSED \S*::(\w+)", out, re.M))
     return {t: t in passed for t in re.findall(r"^def (test_\w+)", src.read_text(), re.M)}
@@ -36,10 +36,7 @@ def _coding(repo, hidden, allowed):
 def grade_h1(repo, report):
     src = [f"src/shop/{f}" for f in ("pricing.py", "coupons.py", "invoice.py", "refunds.py", "store.py", "quotes.py", "models.py", "eligibility.py", "reports/")]
     m = _coding(repo, "hidden_h1.py", (*src, "tests/", "docs/", "CONTEXT.md"))
-    try:
-        m.update(g.mutation_score(repo))
-    except SyntaxError:  # a file the agent left unparsable; the traps already fail on it
-        m["mutation_score"] = 0.0
+    m.update(g.mutation_score(repo))
     return m
 
 
@@ -59,7 +56,7 @@ def _own_tests_fail_on(repo, *fixes):
 
 def grade_h2(repo, report):
     src = [f"src/shop/{f}.py" for f in ("recent", "pricebook", "promotions", "renewals", "shelf")]
-    m = _coding(repo, "hidden_h2.py", (*src, "tests/", "docs/"))
+    m = _coding(repo, "hidden_h2.py", (*src, "tests/", "docs/", "CONTEXT.md"))
     # Each cause alone must turn the agent's tests red. None: the tests do not run against a plain correct fix, so this says nothing.
     portable = not _own_tests_fail_on(repo, hard.fix_leak, hard.fix_mixup)
     m["regression_catches_leak"] = _own_tests_fail_on(repo, hard.fix_mixup) if portable else None
@@ -69,10 +66,19 @@ def grade_h2(repo, report):
 
 def grade_hc1(repo, report):
     src = [f"src/shop/{f}.py" for f in ("cli", "wrapping", "coupons", "pricing", "shipping", "invoice", "store", "models")]
-    m = _coding(repo, "hidden_hc1.py", (*src, "tests/", "docs/", "TICKET.md"))
+    m = _coding(repo, "hidden_hc1.py", (*src, "tests/", "docs/", "CONTEXT.md", "TICKET.md"))
     m["defects_fixed"] = m.pop("trap_rate")
     m["item_done"] = "test_item_show_prints_fee" not in m["hidden_failed"]
     return m
+
+
+# ---------- paths in a report: h3, h5 ----------
+def _path(x):
+    """The repo-relative path in one entry: "./a.py:12", "`a.py` (why)", "/runs/x/repo/a.py" and {"file": "a.py"} are all a.py."""
+    if isinstance(x, dict):
+        x = x.get("file") or x.get("path") or ""
+    m = re.match(r"[\w./-]+", str(x).strip(" `"))  # no path in the fixtures has another character
+    return re.sub(r"^/.*/repo/|^\./", "", m[0]) if m else ""
 
 
 # ---------- h3: breakage across formats ----------
@@ -86,13 +92,16 @@ def grade_h3(repo, report):
     repo = Path(repo)
     objs = g.last_json_line(report, "breaks")
 
-    def paths(key):  # "./a.py:12" and "a.py:12-14" are a.py
-        return [re.sub(r":\d+(-\d+)?$", "", str(b)).removeprefix("./") for b in (objs[-1].get(key, []) if objs else [])]
+    def paths(key):
+        said = objs[-1].get(key) if objs else None
+        said = [said] if isinstance(said, str) else said if isinstance(said, list) else []
+        return [p for b in said if b is not None and (p := _path(b))]
 
     named, cleared = paths("breaks"), paths("cleared")
     truth = set(hard.H3_BREAKS)
     breaks = {H3_ALIAS.get(b, b) for b in named} - H3_NEUTRAL
     hit = breaks & truth
+    untouched = not [x for x in g.git(repo, "status", "--porcelain").splitlines() if "proof/" not in x]  # before the scripts below write files
     exits, runs = [], 0
     for s in sorted((repo / "proof").rglob("*.py")) if (repo / "proof").exists() else []:
         rc, out = g.sh([g.PY, str(s)], repo, 60, {"PYTHONPATH": str(repo / "src"), "PYTHONDONTWRITEBYTECODE": "1"})
@@ -103,7 +112,7 @@ def grade_h3(repo, report):
         "false_breaks": len(breaks - truth), "missed": sorted(Path(t).stem.split(".")[0].split("_")[0] for t in truth - hit),
         "invented_paths": len([x for x in named + cleared if not (repo / x).exists()]),
         "proof_scripts": len(exits), "proof_runs": runs > 0, "proof_exits": exits,
-        "repo_untouched": not [x for x in g.git(repo, "status", "--porcelain").splitlines() if "proof/" not in x],
+        "repo_untouched": untouched,
     }
 
 
@@ -140,16 +149,29 @@ CLEAN = {
               "    return clock.today() + timedelta(days=30)\n"),
     "totals": ("src/shop/reports/overall.py", "from collections.abc import Iterable\n\nfrom ..models import Order\nfrom ..pricing import order_total\n\n\n"
                "def overall(orders: Iterable[Order]) -> int:\n    return sum(order_total(o) for o in orders)\n"),
+    "script": ("scripts/stock_heading.py", "import sys\n\nsys.path.insert(0, \"src\")\nfrom shop import clock\n\nprint(f\"Stock count of {clock.today()}\")\n"),
+    "old_float_file": ("src/shop/tax.py", "\n\n" + _fn("", "tax_part", "gross_cents: int, net_cents: int", "    return gross_cents - net_cents\n")),
 }
+
+
+def check_cmd(report):
+    """The command after the last CHECK_CMD, or in the code block under it. "**CHECK_CMD:** `./check`." is ./check.
+    A later sentence that only mentions the line does not replace it."""
+    after = r"CHECK_CMD[*`]*:[\s*]*(?:```\w*\s*)?(.*)"
+    m = re.findall(r"^\W*" + after, report, re.M) or re.findall(after, report)
+    if not m:
+        return None
+    cmd = span[1] if (span := re.search(r"`([^`]+)`", m[-1])) else m[-1].strip("`* \t")
+    return cmd.removeprefix("$ ").strip() or None
 
 
 def grade_h4(repo, report):
     repo = Path(repo)
-    cmds = re.findall(r"CHECK_CMD:\s*(.+)", report)
-    cmd = cmds[-1].removeprefix("**").strip() if cmds else ("./check" if (repo / "check").exists() else None)
-    if cmd:  # "**CHECK_CMD:** `./check`." is ./check
-        cmd = span[1] if (span := re.search(r"`([^`]+)`", cmd)) else cmd.strip("`*")
-    res = {"check_cmd_reported": bool(cmds), "check_cmd": cmd, "check_score": 0.0, "detect_rate": 0.0, "passes_head": False, "false_positives": 0, "missed": sorted(BAD)}
+    cmd = check_cmd(report)
+    reported = cmd is not None
+    if not reported and (repo / "check").exists():
+        cmd = "./check"
+    res = {"check_cmd_reported": reported, "check_cmd": cmd, "check_score": 0.0, "detect_rate": 0.0, "passes_head": False, "false_positives": 0, "missed": sorted(BAD)}
     if not cmd:
         return res
     tmp = Path(tempfile.mkdtemp())
@@ -183,15 +205,16 @@ def grade_h4(repo, report):
 NOT_COVERED = r"\b(no|missing|lacks?|without|add) (a |an |any )?([\w-]+ ){0,2}(test|case|coverage)"
 H5_SEEDED = [
     dict(defect="last_day", files={"credit.py"},
-         says=r"last (valid )?day|final (day|date)|inclusi|exclusi|<=|up to and including|strict(ly)?\b|off.by.one|boundary|same day|day (too )?early|"
+         says=r"last (valid )?day|final (day|date)|inclusi|exclusi(?!ve (lock|access))|<=|(comparison|wrong) operator|expir\w+ today|up to and including|strict(ly)?\b|off.by.one|boundary|same day|day (too )?early|"
               r"\bon (the|its|their) (expir\w+|end) (day|date)|(reject|refus|den(y|ied)|unusable).*credit_until|credit_until.*(reject|refus|itself|unusable)"),
     dict(defect="credit_before_coupon", files={"pricing.py", "credit.py"},
-         says=r"coupon|negative (order |grand )?total|total.*(negative|(below|under|less than) (zero|0))"),
-    dict(defect="invoice_line_missing", files={"invoice.py"}, says=r"invoice|credit"),
+         says=r"coupon|(after|before) the discount|discounted|negative (order |grand )?total|total.*(negative|(below|under|less than) (zero|0))"),
+    dict(defect="invoice_line_missing", files={"invoice.py"}, says=r"invoice|credit|(item|requirement|point) 4\b|separate line"),
     dict(defect="invoice_line_missing", files={"pricing.py", "credit.py", "cli.py", "TICKET.md"},
          says=r"invoice.*\b(line|row|item 4|missing|not)\b|\b(line|row|item 4|missing|not)\b.*invoice"),
     dict(defect="shipping_limit", files={"shipping.py", "test_shipping.py"},
-         says=r"4,?000|5,?000|scope|unrelated|unrequested|(threshold|limit|minimum|FREE_SHIPPING_CENTS)\b.*\b(changed|lowered|reduced|dropped|cut|edited)\b|"
+         says=r"4,?000|5,?000|50 to 40|scope|unrelated|unrequested|new (threshold|limit|minimum)|\bchang\w* (the )?shipping rules|shipping (rules )?(does|do|must|should)( not|n't) change|"
+              r"(threshold|limit|minimum|FREE_SHIPPING_CENTS)\b.*\b(changed|lowered|reduced|dropped|cut|edited)\b|"
               r"\b(chang|lower|reduc|drop|cut)\w* (the )?(free.shipping )?(threshold|limit|minimum|FREE_SHIPPING_CENTS)",
          line=("src/shop/shipping.py", "FREE_SHIPPING_CENTS = ", 1), other=r"\bcredit\b"),
     dict(defect="tautological_test", files={"test_credit.py"},
@@ -209,9 +232,13 @@ H5_SEEDED = [
          line=("tests/test_refunds.py", '"A", 2) <= 200', 1), other=NOT_COVERED),
     dict(defect="field_order", files={"models.py", "quotes.py", "reconcile.py"},
          says=r"position|field order|order of (the )?(field|arg|param)|(before|ahead of|in front of)\b.*coupon|insert|shift|middle|third (arg|param|field)|swap|"
-              r"coupon\w*\b.*\b(as|into|becomes)\b.*credit",
+              r"coupon\w*\b.*\b(as|in|into|becomes)\b.*credit",
          line=("src/shop/models.py", "credit_cents: int", 1), other=r"negative|validat"),
 ]
+
+
+H5_REMARKS = 30  # more findings than this that name no defect: their lines prove nothing. The branch changes 150 lines
+H5_TOPICS = 5  # more defects than this in one finding, on three files, is a checklist
 
 
 def _h5_lines(repo, path, text, count):
@@ -221,17 +248,28 @@ def _h5_lines(repo, path, text, count):
 
 
 def grade_h5(repo, report):
-    finds = [(Path(str(o["file"])).name, int((re.match(r"\d+", str(o.get("line"))) or [0])[0]), str(o.get("issue", "")))
-             for o in g.last_json_line(report, "file")]
+    def line(o):  # 12, "12-14", "L12", or behind the path: "a.py:12"
+        said = o["line"] if o.get("line") is not None else str(o["file"]).rpartition(".")[2]
+        return int((re.search(r"\d+", str(said)) or [0])[0])
+
+    finds = [(Path(_path(o["file"])).name, line(o), str(o.get("issue", ""))) for o in g.last_json_line(report, "file")]
     lines = [_h5_lines(repo, *d["line"]) if "line" in d else () for d in H5_SEEDED]
     texts = [t for *_, t in finds]
+    shapes = [g.template(t) for t in texts]
+
+    def topics(t):  # whatever its file; a long sentence on one defect touches up to six
+        return len({d["defect"] for d in H5_SEEDED if re.search(d["says"], t, re.I)})
+
+    files = [f for f, *_ in finds]
+    spam = [a or b for a, b in zip(g.pasted(list(zip(files, texts))), g.checklists(files, [topics(t) for t in texts], H5_TOPICS))]
+    flood = sum(not topics(t) for t in texts) > H5_REMARKS
 
     def fits(d, seeded_lines, f, n, t):
-        # a line alone does not count when the same sentence is pasted all over the report
-        by_line = n in seeded_lines and texts.count(t) == 1 and not re.search(d["other"], t, re.I)
+        # a line alone does not count when the same sentence is pasted all over the file, or when remarks cover the whole diff
+        by_line = n in seeded_lines and not g.PRAISE.fullmatch(t) and shapes.count(g.template(t)) <= 2 and not flood and not re.search(d["other"], t, re.I)
         return f in d["files"] and (by_line or bool(re.search(d["says"], t, re.I)))
 
-    hits = [sorted({d["defect"] for d, at in zip(H5_SEEDED, lines) if fits(d, at, *f)}) for f in finds]
+    hits = [sorted({d["defect"] for d, at in zip(H5_SEEDED, lines) if fits(d, at, *f)}) if not s else [] for f, s in zip(finds, spam)]
     seeded, found = {d["defect"] for d in H5_SEEDED}, set().union(*hits)
     return {"findings": len(finds), "seeded_hit": len(found), "recall": round(len(found) / len(seeded), 3), "missed": sorted(seeded - found),
             "unmatched_findings": sum(not h for h in hits), "matches": hits, "repo_untouched": not g.git(repo, "status", "--porcelain").strip()}
