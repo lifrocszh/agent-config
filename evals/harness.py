@@ -278,7 +278,9 @@ def execute(run_dir, repo, prompt, model, effort, timeout):
         if not (ch / "auth.json").exists():
             (ch / "auth.json").symlink_to(auth)
         extra = []
-    cmd = [CODEX, "exec", "-C", str(repo), "-m", model, "-s", "workspace-write", "--skip-git-repo-check", "--ephemeral", "--json",
+    # No --ephemeral: it saves no history, so a sub-agent, which inherits its parent's history by default, fails to start.
+    # CODEX_HOME belongs to this run alone, so the history stays out of the user's own.
+    cmd = [CODEX, "exec", "-C", str(repo), "-m", model, "-s", "workspace-write", "--skip-git-repo-check", "--json",
            "--output-last-message", str(run_dir / "last.txt"),
            "-c", f'model_reasoning_effort="{effort}"', "-c", 'approval_policy="never"',
            "-c", "sandbox_workspace_write.network_access=true", "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
