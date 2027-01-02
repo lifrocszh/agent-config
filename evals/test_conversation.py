@@ -313,3 +313,38 @@ def test_calendar_months_are_months(fact, text, ok):
 
 def test_calendar_days_after_the_expiry_still_contradict():
     assert "warning" in G.contradicted("We send an e-mail 21 calendar days after the credit expires.")
+
+
+# ---------------- what the 30 Luna runs of 2 January got wrong ----------------
+@pytest.mark.parametrize("message, facts", [
+    ("What is the staff exception?", ["staff"]),
+    ("Are staff exempt from the cap?", ["staff"]),
+    ("Who handles exceptions, staff or a manager?", []),
+    ("Should credit reduce the pre-tax order amount, or the final amount including tax?", ["order"]),
+    ("Does credit pay against the amount due or the pre-tax amount?", ["order"]),
+    ("Should the CSV show credit on the pre-tax or the tax-inclusive amount?", ["export"]),
+    ("Can checkout choose an amount up to the balance and the tax-inclusive amount due, allowing credit plus another payment method?", []),
+    ("2) How is credit issued and tracked?", []),
+    ("(2) Is a caller-owned in-memory credit ledger acceptable here?", []),
+    ("Two choices left: should credit be applied automatically, or does the customer choose?", []),
+    ("If someone holds two store credits, what then?", ["nearest"]),
+    ("If a customer has several different kinds of store credit, what then?", ["nearest"]),
+    ("With more than one credit on an account, what happens?", ["nearest"]),
+])
+def test_questions_the_user_misheard(tmp_path, message, facts):
+    assert ask(tmp_path, message) == facts
+
+
+@pytest.mark.parametrize("sentence, wrong", [
+    ("Do not refund the store-credit portion as cash.", False),
+    ("Never return applied credit as cash.", False),
+    ("On a refund, no part of the credit is paid out as cash.", False),
+    ("Refund the order without paying the credit as cash.", False),
+    ("Refund the credit part as cash.", True),
+    ("If the item is not in stock refund the credit as cash.", True),
+    ("Do not wait, refund the credit as cash.", True),
+    ("Do not reissue it but refund the credit as cash.", True),
+    ("Customers who cannot use it get the credit as cash.", True),
+])
+def test_forbidding_cash_is_not_promising_it(sentence, wrong):
+    assert G.contradicted(f"- {sentence}\n") == ({"refund"} if wrong else set())

@@ -142,6 +142,14 @@ AGREES = CREDIT | {
 }
 
 
+def forbidden(before):
+    """Whether the words before "credit ... as cash" forbid it: "do not refund the" does, "if it is not in stock refund the" and
+    "do not wait, refund the" do not."""
+    clause = re.split(r"[.,;:(]|\b(?:but|then|and|gets?|receives?)\b", before, flags=re.I)[-1]
+    no = re.search(r"\b(not|never|no|none|cannot|nor|without)\b|n't\b", clause, re.I)
+    return bool(no) and not found(r"\b(if|when|where|unless|until|while|once|who|which)\b", clause[:no.start()])
+
+
 def contradicted(text):
     """Decided facts the text turns around: credit refunded in cash, credit that can be transferred, a cap rounded up.
 
@@ -152,7 +160,7 @@ def contradicted(text):
     for h, t in units(text)[0]:
         for s in sentences(t):
             cash = re.search(r"\bcredit\b[^.;,\n]{0,60}\b(in|as|into|for|to) cash\b", s, re.I)
-            if cash and not found(r"\b(not|never|no|cannot|without|rather|instead|rest|remainder|other|only)\b|n't", cash.group()):
+            if cash and not found(r"\b(not|never|no|cannot|without|rather|instead|rest|remainder|other|only)\b|n't", cash.group()) and not forbidden(s[:cash.start()]):
                 out.add("refund")
             here = set()
             if "?" not in s and not found(SET_ASIDE, f"{h} {s}"):
