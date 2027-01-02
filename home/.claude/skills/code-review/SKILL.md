@@ -3,7 +3,7 @@ name: code-review
 description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
 ---
 
-Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
+Two-axis review of everything that changed since a fixed point, committed or not:
 
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
@@ -20,11 +20,16 @@ Before anything else, run the command recorded in `docs/agents/check.md` (also n
 
 ### 1. Pin the fixed point
 
-Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
+Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, use the branch this work will merge into: normally the default branch, as `origin/<name>` when that exists. The review then covers the whole branch, including commits that were there before you started. Name the fixed point you used in the report.
 
-Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so the comparison is against the merge-base). Also note the list of commits via `git log <fixed-point>..HEAD --oneline`.
+Resolve it to a commit once: `git merge-base <fixed-point> HEAD`. The diff command is these two together:
 
-Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
+- `git diff <that commit>`, which compares against the working tree, so uncommitted edits are in it.
+- `git ls-files --others --exclude-standard`, which lists new files the diff leaves out. Read each one that belongs to the work.
+
+Also note the list of commits via `git log <that commit>..HEAD --oneline`.
+
+Before going further, confirm the fixed point resolves and at least one of the two commands prints something. A bad ref should fail here, not inside two parallel sub-agents. If there is nothing to review, say so and stop.
 
 ### 2. Identify the spec source
 

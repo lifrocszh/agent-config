@@ -20,4 +20,4 @@ Work is done only when both hold:
 
 For a multi-ticket spec, use one branch and draft PR when the repository's workflow supports them. Mark the PR as closing the spec and its tickets. Merge completed ticket work into that branch as blockers clear. After all tickets are done, run `/code-review` against the spec and repository standards, address findings, mark the PR ready, and clean up worktrees.
 
-For either workflow, run `/code-review` when implementation is complete, fix any findings, and commit the finished work to the appropriate branch. If no PR workflow or required tool is available, complete the work on the current branch and report the limitation.
+For either workflow, run `/code-review` when implementation is complete, on the whole branch with your uncommitted work, not only your last edit. Fix any findings, including those in earlier commits on the branch when the ticket or spec covers them, and commit the finished work to the appropriate branch. If no PR workflow or required tool is available, complete the work on the current branch and report the limitation.
