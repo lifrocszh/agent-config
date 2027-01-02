@@ -108,16 +108,21 @@ STAFF_DO = (rf"^(?!.*\b(differ\w*|same|higher|above|beyond|exceed\w*|more than|(
 SOURCE = (r"^(?!.*\b(cash|back|restore\w*|old|original|credit[- ]?(funded )?(part|portion|share|order)|(paid|pays?|bought) (for )?(with|by|in|using) (store )?credit)\b)"
           r".*(\bconvert\w*|\bconversions?\b|\bcreat(e|es|ed|ing|ion)\b|\b(sources?|origin) of\b|\bcomes? (only |just )?from\b|\bbecomes?\b|"
           r"\bnon-credit\b)")
+# "the pre-tax amount, or the final amount including tax?" asks before or after tax without either word; what the file or the invoice shows is another question
+TAX_BASE = r"(\b(pre|post)[- ]?tax\b|\btax[- ](inclusive|exclusive|included|excluded)\b|\b(includ\w*|exclud\w*|with|without|plus) (the |any )?tax\b|\btaxable\b)"
+BILL = r"\b(final|gross|grand|amount due|total due)\b"
+TAX_CHOICE = (r"^(?!.*\b(csv|export\w*|columns?|files?|reports?|invoices?)\b)(?=.*\bcredit\b)(?=.*\b(reduc\w*|lower\w*|deduct\w*|subtract\w*|redeem\w*|cover\w*|pays?|tak(e|en) off|com(e|es) off|count\w*)\b)"
+              rf".*({TAX_BASE}[^?]*\bor\b[^?]*({TAX_BASE}|{BILL})|{BILL}[^?]*\bor\b[^?]*{TAX_BASE})")
 CREDIT = [
     fact("cap", "At most 40% of an order can be paid with credit. Staff are different.",
          r"\b(cap|capped|limit\w*|max\w*|most|how much|(what|which|how (big|large)( a)?|(pay|pays|paid|cover\w*)( for)?( only)?( a)?) (portion|share|part)|percent\w*|entire|whole|full|fully|100 ?%)\b",
          rf"\b(pay|paid|spend|spent|used?|cover\w*|redeem\w*)\b|\b(of|per) (an |the |each |any |a |their |one )?(orders?|totals?|purchase)\b|^(?!.*({ISSUE})).*\b(credit|orders?|totals?)\b",
          unless=r"round|whole (number|cents?)|" + "|".join((ENDS, STAFF, WARN))),
     fact("staff", "Staff can cover up to 75%.", STAFF,
-         r"\b(cap|limit\w*|max\w*|most|cover|pay|spend|use|differ\w*|same|rules?|special|more|higher|percent\w*|share|about)\b|\bfor (staff|employees|colleagues)\b",
-         unless=f"{ISSUE}|{STAFF_DO}"),
+         r"\b(cap|limit\w*|max\w*|most|cover|pay|spend|use|differ\w*|same|rules?|special|exceptions?|exempt\w*|more|higher|percent\w*|share|about)\b|\bfor (staff|employees|colleagues)\b",
+         unless=rf"{ISSUE}|{STAFF_DO}|\bwho (approves?|signs? off|makes?|handles?)\b"),
     fact("order", "Credit comes off after the coupon and before tax.", r"\b(coupons?|tax|discounts?)\b",
-         r"\b(before|after|first|sequence|order of|(what|which) order|appl\w+|combin\w+|stack\w*|interact\w*|together|relative)\b"),
+         r"\b(before|after|first|sequence|order of|(what|which) order|appl\w+|combin\w+|stack\w*|interact\w*|together|relative)\b|" + TAX_CHOICE),
     fact("round", "Round it down to the cent.", r"\bround\w*|\bfraction\w*|\bwhole (number|cents?)|\b(odd|half a|part of a) cents?"),
     fact("expiry", "It expires 18 months after we give it. We warn people first.",
          rf"\b({ENDS})\b|\bhow long\b[^?]*\b(credits?|it|they|valid|last|good)\b|\bvalid(ity)?\b (for|until|forever|period)|\b(stay|remain)s? valid|lifetime|time limit|forever|indefinite\w*",
@@ -125,7 +130,8 @@ CREDIT = [
     fact("warning", "By email, 21 days before it expires.", WARN, unless=FAILS),
     fact("nearest", "The credit closest to its expiry goes first.",
          r"\bwhich (credit|grant|balance)|\bwhich one\b[^?]*\bfirst\b|\b(oldest|newest|soonest|closest|nearest|earliest|fifo|lifo)\b"
-         r"|\b(several|multiple|more than one|many|two|2|three)\b[^?]*\b(credits?|grants?)\b|\b(what|which) order\b[^?]*\b(credits?|grants?|they|them)\b",
+         # the number belongs to the credits: not in "2) How is credit issued?" or "Two choices left: should credit ..."
+         r"|\b(several|multiple|more than one|many|two|2|three)(\s+\w[\w-]*){0,4}\s+(store-)?(credits?|grants?)\b|\b(what|which) order\b[^?]*\b(credits?|grants?|they|them)\b",
          unless=r"\b(coupons?|tax|discounts?)\b"),
     fact("export", "Accounting needs a new last column in the nightly file, named credit_cents.",
          r"\b(export\w*|csv|nightly|reconcil\w*|credit_cents)\b|\baccounting\b[^?]*\b(see|needs?|files?|records?|reports?|show\w*|know|columns?|import)\b"),
